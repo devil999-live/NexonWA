@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEXON // VCF Contact Ingestion</title>
+    <title>NEXON // Contacts & VCF Upload</title>
     <style>
         :root {
             --bg-obsidian: #06080e;
@@ -103,15 +103,35 @@
             box-shadow: 0 12px 30px rgba(16, 185, 129, 0.16);
         }
 
-        input[type="text"] {
+        input[type="text"], input[type="tel"] {
             width: 100%; background: rgba(6, 8, 14, 0.92);
             border: 1px solid var(--border-subtle); padding: 12px 15px;
             color: var(--text-primary); border-radius: 11px; font-size: 0.9rem; outline: none;
             transition: border-color 0.25s ease, box-shadow 0.25s ease;
         }
-        input[type="text"]:focus {
+        input[type="text"]:focus, input[type="tel"]:focus {
             border-color: var(--accent-indigo-bright);
             box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+        }
+
+        .manual-add-card {
+            background: rgba(6, 8, 14, 0.78);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+
+        .manual-add-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr auto;
+            gap: 12px;
+            align-items: center;
+        }
+        @media (max-width: 720px) {
+            .manual-add-grid {
+                grid-template-columns: 1fr;
+            }
         }
 
         .btn {
@@ -209,9 +229,20 @@
         <a href="dashboard.html" id="back-dashboard" class="back-btn">← Back to Hub</a>
         <div class="panel">
             <div class="eyebrow">Contact Vault & Parser</div>
-            <h2>.VCF Contact Ingestion & Manager</h2>
+            <h2>Contacts & .VCF Upload Manager</h2>
+
+            <!-- MANUAL SINGLE CONTACT ADD -->
+            <div class="manual-add-card">
+                <label>➕ Quick Add Single Contact Manually (Without .VCF File):</label>
+                <div class="manual-add-grid">
+                    <input type="text" id="manual-contact-name" placeholder="Contact Name (e.g. Rahul Sharma)">
+                    <input type="tel" id="manual-contact-phone" placeholder="Phone Number (e.g. 9876543210 or +919876543210)">
+                    <button type="button" class="btn" onclick="addSingleManualContact()">Save Contact</button>
+                </div>
+            </div>
+
             <div class="form-group">
-                <label>Upload Phone vCard (.vcf) File:</label>
+                <label>Bulk Upload Phone vCard (.vcf) File:</label>
                 <div class="file-upload-box" onclick="document.getElementById('vcf-file-input').click()">
                     <p style="font-size: 0.95rem; color: var(--accent-indigo-bright); font-weight: 700;" id="file-label-text">📂 Click to browse computer for .vcf file</p>
                     <input type="file" id="vcf-file-input" accept=".vcf" style="display: none;">
@@ -263,6 +294,41 @@
                 cachedContacts = await res.json();
                 document.getElementById('count-badge').textContent = cachedContacts.length;
             } catch (e) { console.error(e); }
+        }
+
+        async function addSingleManualContact() {
+            const userId = getUserId();
+            const nameInput = document.getElementById('manual-contact-name');
+            const phoneInput = document.getElementById('manual-contact-phone');
+            const statusEl = document.getElementById('vcf-upload-status');
+
+            const name = nameInput.value.trim();
+            const phone = phoneInput.value.trim();
+
+            if (!phone) {
+                return alert('Please enter a phone number (at least 10 digits).');
+            }
+
+            try {
+                const res = await fetch('/api/contacts/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, name, phone })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    statusEl.style.color = 'var(--accent-crimson)';
+                    statusEl.textContent = '❌ ' + (data.status || 'Failed to add contact.');
+                    return;
+                }
+                statusEl.style.color = 'var(--accent-emerald-bright)';
+                statusEl.textContent = '✅ ' + data.status;
+                nameInput.value = '';
+                phoneInput.value = '';
+                await loadContacts();
+            } catch (err) {
+                alert('Failed to add contact: ' + err.message);
+            }
         }
 
         function openContactsModal() {
@@ -339,6 +405,7 @@
                         body: JSON.stringify({ userId, vcfData: e.target.result })
                     });
                     const data = await res.json();
+                    document.getElementById('vcf-upload-status').style.color = 'var(--accent-emerald-bright)';
                     document.getElementById('vcf-upload-status').textContent = data.status;
                     await loadContacts();
                 } catch (err) { alert('Upload failed: ' + err.message); }
