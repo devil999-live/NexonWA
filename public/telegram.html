@@ -53,7 +53,7 @@
             100% { transform: rotate(360deg); }
         }
 
-        .wrapper { max-width: 920px; margin: 0 auto; animation: deckSlideUp 0.6s var(--ease-smooth) both; }
+        .wrapper { max-width: 860px; margin: 0 auto; animation: deckSlideUp 0.6s var(--ease-smooth) both; }
 
         .back-link {
             display: inline-flex; align-items: center; gap: 8px;
@@ -112,19 +112,14 @@
             box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
         }
 
-        /* Backup Scope Control Card */
-        .backup-filter-grid {
+        .toggles-grid {
             display: grid;
-            grid-template-columns: 1fr 1.25fr;
-            gap: 18px;
-            margin-bottom: 22px;
-            padding: 18px;
-            border-radius: 16px;
-            background: rgba(6, 8, 14, 0.72);
-            border: 1px solid var(--border-subtle);
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
         }
-        @media (max-width: 760px) {
-            .backup-filter-grid { grid-template-columns: 1fr; }
+        @media (max-width: 720px) {
+            .toggles-grid { grid-template-columns: 1fr; }
         }
 
         .toggle-card {
@@ -132,9 +127,9 @@
             flex-direction: column;
             justify-content: space-between;
             gap: 14px;
-            padding: 16px;
-            border-radius: 14px;
-            background: rgba(15, 21, 36, 0.85);
+            padding: 18px;
+            border-radius: 16px;
+            background: rgba(6, 8, 14, 0.78);
             border: 1px solid var(--border-subtle);
         }
 
@@ -164,7 +159,7 @@
             border: 1px solid rgba(16, 185, 129, 0.35);
             width: fit-content;
         }
-        .toggle-status-pill.selective {
+        .toggle-status-pill.off-pill {
             background: rgba(245, 158, 11, 0.14);
             color: var(--accent-gold-bright);
             border-color: rgba(245, 158, 11, 0.4);
@@ -196,54 +191,6 @@
         .toggle-switch input:checked + .toggle-track::before {
             transform: translateX(24px);
         }
-
-        .contact-picker-box {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            transition: opacity 0.25s ease;
-        }
-        .contact-picker-box.disabled-mode {
-            opacity: 0.55;
-        }
-
-        .picker-top-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-
-        .mini-chip {
-            background: rgba(99, 102, 241, 0.16);
-            color: var(--accent-indigo-bright);
-            border: 1px solid rgba(99, 102, 241, 0.35);
-            padding: 4px 10px;
-            border-radius: 8px;
-            font-size: 0.72rem;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .mini-chip:hover { color: #fff; border-color: var(--accent-indigo-bright); }
-
-        .contact-list-box {
-            max-height: 210px;
-            overflow-y: auto;
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            background: rgba(6, 8, 14, 0.92);
-            padding: 6px;
-        }
-        .contact-item {
-            padding: 8px 10px;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-            font-size: 0.83rem;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .contact-item:hover { background: rgba(99, 102, 241, 0.1); }
 
         .btn {
             background: linear-gradient(135deg, var(--accent-emerald), #059669);
@@ -278,12 +225,8 @@
             animation: spin 0.8s linear infinite; display: inline-block;
         }
 
-        /* Mobile Device Adaptation */
         @media (max-width: 640px), (pointer: coarse) {
-            body {
-                padding: 16px 12px 44px;
-                -webkit-tap-highlight-color: transparent;
-            }
+            body { padding: 16px 12px 44px; -webkit-tap-highlight-color: transparent; }
             .wrapper { width: 100%; }
             .panel { padding: 20px 16px; border-radius: 16px; }
             h2 { font-size: 1.3rem; }
@@ -299,7 +242,7 @@
         <div class="panel">
             <div class="eyebrow">Real-Time Mirror</div>
             <h2>🛡️ REAL-TIME CHAT BACKUP</h2>
-            <p class="subtitle">Connect your personal Telegram Chat ID and choose whether to back up & log all contacts or only selected contacts (unsaved numbers are always backed up).</p>
+            <p class="subtitle">All incoming and outgoing chats are logged automatically. Use the toggles below to control WhatsApp Status backups and heavy Media file downloads.</p>
 
             <div class="instruction-box">
                 <p>📌 <strong>How to connect:</strong></p>
@@ -313,35 +256,38 @@
                 <input type="text" id="tg-chatid" placeholder="Enter your Telegram Chat ID (e.g., 6670367XXX)">
             </div>
 
-            <!-- BACKUP ALL TOGGLE + SELECTIVE CONTACT LIST -->
-            <div class="backup-filter-grid">
+            <!-- TWO BANDWIDTH & BACKUP TOGGLES -->
+            <div class="toggles-grid">
                 <div class="toggle-card">
                     <div>
                         <div class="toggle-header">
-                            <span class="toggle-title">Backup All Chats</span>
+                            <span class="toggle-title">⭕ Backup WhatsApp Statuses</span>
                             <label class="toggle-switch">
-                                <input type="checkbox" id="backup-all-toggle" checked onchange="onBackupAllToggleChange()">
+                                <input type="checkbox" id="backup-status-toggle" onchange="updateToggleLabels()">
                                 <span class="toggle-track"></span>
                             </label>
                         </div>
-                        <p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 10px; line-height: 1.5;" id="backup-mode-desc">
-                            <b>ON:</b> Every message from all saved contacts and unsaved numbers goes to Telegram & Message History.
+                        <p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 10px; line-height: 1.5;" id="status-toggle-desc">
+                            <b>OFF:</b> WhatsApp Status updates from contacts are ignored to save bandwidth and keep logs clean.
                         </p>
                     </div>
-                    <span class="toggle-status-pill" id="backup-mode-badge">Mode: All Contacts ON</span>
+                    <span class="toggle-status-pill off-pill" id="status-toggle-badge">Status Backup: OFF</span>
                 </div>
 
-                <div class="contact-picker-box" id="contact-picker-box">
-                    <div class="picker-top-bar">
-                        <label style="margin-bottom: 0;">Select Specific Contacts (<span id="selected-backup-count">0</span> selected)</label>
-                        <div style="display: flex; gap: 6px;">
-                            <button type="button" class="mini-chip" onclick="selectOnlySelectedFilter()">Selected Only</button>
-                            <button type="button" class="mini-chip" onclick="showAllContactsFilter()">Show All</button>
-                            <button type="button" class="mini-chip" onclick="clearSelectedBackupContacts()">Clear</button>
+                <div class="toggle-card">
+                    <div>
+                        <div class="toggle-header">
+                            <span class="toggle-title">📎 Backup Media Files</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="backup-media-toggle" checked onchange="updateToggleLabels()">
+                                <span class="toggle-track"></span>
+                            </label>
                         </div>
+                        <p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 10px; line-height: 1.5;" id="media-toggle-desc">
+                            <b>ON:</b> Photos, videos, audio & documents are downloaded and forwarded to Telegram.
+                        </p>
                     </div>
-                    <input type="text" id="backup-contact-search" placeholder="Search saved contacts..." onkeyup="renderBackupContactsList()">
-                    <div class="contact-list-box" id="backup-contacts-list"></div>
+                    <span class="toggle-status-pill" id="media-toggle-badge">Media Backup: ON</span>
                 </div>
             </div>
 
@@ -367,9 +313,6 @@
         const auth = getAuth(app);
 
         let currentUserEmail = 'dev_test_user@nexon.saas';
-        let allSavedContacts = [];
-        let selectedBackupSet = new Set();
-        let showOnlyChecked = false;
 
         onAuthStateChanged(auth, (user) => {
             if (user && user.email) {
@@ -382,6 +325,7 @@
             const urlParams = new URLSearchParams(window.location.search);
             const userId = urlParams.get('userId') || localStorage.getItem('nexonUserId');
             if (userId) {
+                localStorage.setItem('nexonUserId', userId);
                 document.getElementById('back-dashboard').setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
             }
             return userId || 'default_user';
@@ -397,107 +341,45 @@
             } catch (e) {}
         }
 
-        window.onBackupAllToggleChange = () => {
-            const isAll = document.getElementById('backup-all-toggle').checked;
-            const badge = document.getElementById('backup-mode-badge');
-            const desc = document.getElementById('backup-mode-desc');
-            const pickerBox = document.getElementById('contact-picker-box');
+        window.updateToggleLabels = () => {
+            const statusOn = document.getElementById('backup-status-toggle').checked;
+            const mediaOn = document.getElementById('backup-media-toggle').checked;
 
-            if (isAll) {
-                badge.textContent = 'Mode: All Contacts ON';
-                badge.classList.remove('selective');
-                desc.innerHTML = '<b>ON:</b> Every message from all saved contacts and unsaved numbers goes to Telegram & Message History.';
-                pickerBox.classList.add('disabled-mode');
+            const statusBadge = document.getElementById('status-toggle-badge');
+            const statusDesc = document.getElementById('status-toggle-desc');
+            if (statusOn) {
+                statusBadge.textContent = 'Status Backup: ON';
+                statusBadge.classList.remove('off-pill');
+                statusDesc.innerHTML = '<b>ON:</b> WhatsApp Status updates from every contact are backed up to Telegram & Message History.';
             } else {
-                badge.textContent = 'Mode: Selective + Unsaved Numbers';
-                badge.classList.add('selective');
-                desc.innerHTML = '<b>OFF:</b> Only checked contacts on the right + any unsaved/unknown numbers go to Telegram & Message History.';
-                pickerBox.classList.remove('disabled-mode');
+                statusBadge.textContent = 'Status Backup: OFF';
+                statusBadge.classList.add('off-pill');
+                statusDesc.innerHTML = '<b>OFF:</b> WhatsApp Status updates are skipped completely (0 bytes used).';
             }
-        };
 
-        window.toggleBackupContact = (contactId, isChecked) => {
-            if (isChecked) {
-                selectedBackupSet.add(contactId);
-                // Automatically switch to selective mode if user manually selects a contact while All is ON
-                const allToggle = document.getElementById('backup-all-toggle');
-                if (allToggle.checked) {
-                    allToggle.checked = false;
-                    window.onBackupAllToggleChange();
-                }
+            const mediaBadge = document.getElementById('media-toggle-badge');
+            const mediaDesc = document.getElementById('media-toggle-desc');
+            if (mediaOn) {
+                mediaBadge.textContent = 'Media Backup: ON';
+                mediaBadge.classList.remove('off-pill');
+                mediaDesc.innerHTML = '<b>ON:</b> Photos, videos, audio & documents are downloaded and sent to Telegram.';
             } else {
-                selectedBackupSet.delete(contactId);
+                mediaBadge.textContent = 'Media Backup: OFF (Bandwidth Saver)';
+                mediaBadge.classList.add('off-pill');
+                mediaDesc.innerHTML = '<b>OFF:</b> Media files are skipped (0 bytes downloaded); Telegram receives a text notice + any caption.';
             }
-            document.getElementById('selected-backup-count').textContent = selectedBackupSet.size;
-        };
-
-        window.selectOnlySelectedFilter = () => {
-            showOnlyChecked = true;
-            window.renderBackupContactsList();
-        };
-
-        window.showAllContactsFilter = () => {
-            showOnlyChecked = false;
-            window.renderBackupContactsList();
-        };
-
-        window.clearSelectedBackupContacts = () => {
-            selectedBackupSet.clear();
-            document.getElementById('selected-backup-count').textContent = '0';
-            window.renderBackupContactsList();
-        };
-
-        window.renderBackupContactsList = () => {
-            const box = document.getElementById('backup-contacts-list');
-            const query = (document.getElementById('backup-contact-search').value || '').toLowerCase();
-
-            if (!allSavedContacts.length) {
-                box.innerHTML = `<div class="contact-item" style="color: var(--text-secondary);">No saved VCF contacts found in database.</div>`;
-                return;
-            }
-
-            const filtered = allSavedContacts.filter(c => {
-                const matchesSearch = c.name.toLowerCase().includes(query) || c.id.includes(query);
-                const matchesChecked = !showOnlyChecked || selectedBackupSet.has(c.id);
-                return matchesSearch && matchesChecked;
-            });
-
-            if (!filtered.length) {
-                box.innerHTML = `<div class="contact-item" style="color: var(--text-secondary);">No matching contacts.</div>`;
-                return;
-            }
-
-            box.innerHTML = '';
-            filtered.forEach(c => {
-                const checkedAttr = selectedBackupSet.has(c.id) ? 'checked' : '';
-                box.innerHTML += `
-                    <div class="contact-item">
-                        <input type="checkbox" ${checkedAttr} onchange="toggleBackupContact('${c.id}', this.checked)" style="width: auto; cursor: pointer;">
-                        <span style="flex-grow: 1;">${c.name}</span>
-                        <span style="color: var(--accent-indigo-bright); font-size: 0.75rem; font-family: monospace;">${c.id}</span>
-                    </div>
-                `;
-            });
         };
 
         async function loadSettings() {
             const userId = getUserId();
             try {
-                const [tgRes, contactsRes] = await Promise.all([
-                    fetch(`/api/telegram-settings?userId=${encodeURIComponent(userId)}`),
-                    fetch(`/api/contacts?userId=${encodeURIComponent(userId)}`)
-                ]);
-
-                const data = await tgRes.json();
-                allSavedContacts = await contactsRes.json();
+                const res = await fetch(`/api/telegram-settings?userId=${encodeURIComponent(userId)}`);
+                const data = await res.json();
 
                 document.getElementById('tg-chatid').value = data.chatId || '';
-                document.getElementById('backup-all-toggle').checked = data.backupAll !== false;
-                selectedBackupSet = new Set(Array.isArray(data.selectedBackupContacts) ? data.selectedBackupContacts : []);
-                document.getElementById('selected-backup-count').textContent = selectedBackupSet.size;
-
-                window.onBackupAllToggleChange();
-                window.renderBackupContactsList();
+                document.getElementById('backup-status-toggle').checked = Boolean(data.backupStatus);
+                document.getElementById('backup-media-toggle').checked = data.backupMedia !== false;
+                window.updateToggleLabels();
             } catch (err) {
                 console.error('Failed to load settings:', err);
             }
@@ -506,16 +388,10 @@
         async function saveTelegramSettings() {
             const userId = getUserId();
             const chatId = document.getElementById('tg-chatid').value.trim();
-            const backupAll = document.getElementById('backup-all-toggle').checked;
-            const selectedBackupContacts = Array.from(selectedBackupSet);
+            const backupStatus = document.getElementById('backup-status-toggle').checked;
+            const backupMedia = document.getElementById('backup-media-toggle').checked;
             const statusMsg = document.getElementById('status-msg');
             const saveBtn = document.getElementById('save-btn');
-
-            if (!chatId) {
-                statusMsg.className = 'error';
-                statusMsg.innerHTML = '⚠️ Please enter a valid Telegram Chat ID before saving!';
-                return;
-            }
 
             saveBtn.innerHTML = `<span class="spinner"></span> Saving...`;
             saveBtn.disabled = true;
@@ -529,16 +405,14 @@
                     body: JSON.stringify({
                         userId,
                         chatId,
-                        backupAll,
-                        selectedBackupContacts
+                        backupStatus,
+                        backupMedia
                     })
                 });
 
                 setTimeout(() => {
                     statusMsg.className = 'success';
-                    statusMsg.innerHTML = backupAll
-                        ? `✅ <strong>Saved!</strong> Backing up all contacts & unsaved numbers to Telegram & History.`
-                        : `✅ <strong>Saved!</strong> Backing up ${selectedBackupContacts.length} selected contact(s) + all unsaved numbers.`;
+                    statusMsg.innerHTML = `✅ <strong>Saved!</strong> Status Backup: <b>${backupStatus ? 'ON' : 'OFF'}</b> | Media Backup: <b>${backupMedia ? 'ON' : 'OFF'}</b>.`;
                     saveBtn.innerHTML = `Save Configuration`;
                     saveBtn.disabled = false;
                 }, 300);
