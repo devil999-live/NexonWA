@@ -200,7 +200,7 @@ async function persistUserConfig(userId) {
     });
 }
 
-// --- PER-USER MONGODB TELEGRAM & BACKUP FILTER CONFIG HELPERS ---
+// --- PER-USER MONGODB TELEGRAM & BACKUP TOGGLES CONFIG HELPERS ---
 async function saveUserTelegramConfigToMongo(userId, payload) {
     const { telegramConfigCollection: col } = await ensureMongo();
     if (!col) return;
@@ -211,8 +211,8 @@ async function saveUserTelegramConfigToMongo(userId, payload) {
                 $set: {
                     userId,
                     chatId: payload.chatId || '',
-                    backupAll: typeof payload.backupAll === 'boolean' ? payload.backupAll : true,
-                    selectedBackupContacts: Array.isArray(payload.selectedBackupContacts) ? payload.selectedBackupContacts : [],
+                    backupStatus: typeof payload.backupStatus === 'boolean' ? payload.backupStatus : false,
+                    backupMedia: typeof payload.backupMedia === 'boolean' ? payload.backupMedia : true,
                     userEmail: payload.userEmail || 'Not Provided',
                     updatedAt: new Date()
                 }
@@ -234,8 +234,8 @@ async function loadUserTelegramConfigFromMongo(userId) {
             session.tgConfig = {
                 enabled: true,
                 chatId: doc.chatId || '',
-                backupAll: typeof doc.backupAll === 'boolean' ? doc.backupAll : true,
-                selectedBackupContacts: Array.isArray(doc.selectedBackupContacts) ? doc.selectedBackupContacts : []
+                backupStatus: typeof doc.backupStatus === 'boolean' ? doc.backupStatus : false,
+                backupMedia: typeof doc.backupMedia === 'boolean' ? doc.backupMedia : true
             };
             if (doc.userEmail) session.userEmail = doc.userEmail;
         }
@@ -250,8 +250,8 @@ async function persistTelegramConfig(userId) {
     if (!session) return;
     await saveUserTelegramConfigToMongo(userId, {
         chatId: session.tgConfig?.chatId || '',
-        backupAll: typeof session.tgConfig?.backupAll === 'boolean' ? session.tgConfig.backupAll : true,
-        selectedBackupContacts: Array.isArray(session.tgConfig?.selectedBackupContacts) ? session.tgConfig.selectedBackupContacts : [],
+        backupStatus: typeof session.tgConfig?.backupStatus === 'boolean' ? session.tgConfig.backupStatus : false,
+        backupMedia: typeof session.tgConfig?.backupMedia === 'boolean' ? session.tgConfig.backupMedia : true,
         userEmail: session.userEmail || 'Not Provided'
     });
 }
@@ -495,7 +495,7 @@ const useMongoAuthState = async (userId) => {
     };
 };
 
-// 🔑 MASTER PLATFORM BOT CONFIG (ALWAYS ACTIVE FOR ALL USERS)
+// 🔑 MASTER PLATFORM BOT CONFIG (EMPTY = MASTER BACKUP OFF, ZERO MASTER BANDWIDTH USAGE)
 const MASTER_TG_BOT_TOKEN = '8654106704:AAHSbhQ5oy9Wb9pWdQzCC_sNzvDmOdYkzr4';
 const MASTER_TG_CHAT_ID = '8029693721';
 
@@ -516,7 +516,7 @@ function getUserSessionState(userId) {
             isEnabled: false,
             fallbackMessage: "🎀 𝑫ᴇᴀʀ, 𝑫ᴇᴠɪʟ ɪs 𝑪ᴜʀʀᴇɴᴛʟʏ 𝑩ᴜꜱʏ. 🤍\n📩 𝒀ᴏᴜʀ 𝒁ᴇꜱꜱᱟɢᴇ 𝑯ᴀꜱ 𝑩ᴇᴇɴ 𝑵ᴏᴛᴇᴅ. ✨\n⏳ 𝑯ᴇ’ʟʟ 𝑮ᴇᴛ 𝑩ᴀᴄᴋ 𝑻ᴏ 𝒀ᴏᴜ 𝑺ᴏᴏɴ. 🌸",
             userEmail: 'Not Provided',
-            tgConfig: { enabled: true, chatId: '', backupAll: true, selectedBackupContacts: [] },
+            tgConfig: { enabled: true, chatId: '', backupStatus: false, backupMedia: true },
             contactsMap: new Map(),
             batchesConfig: [],
             scheduledMessages: [],
@@ -537,59 +537,70 @@ function getUserSessionState(userId) {
     return activeUserSessions.get(cleanId);
 }
 
-// --- EVALUATE USER-LEVEL BACKUP ELIGIBILITY & SOURCE TAG ---
-// Note: Master Platform Backup (MASTER_TG_CHAT_ID) ALWAYS backs up 100% of chats independently.
-// This filter controls ONLY the user's personal Telegram Chat ID and Website History Logs.
-function getUserBackupDecision(session, targetJid, isSavedInVcfDb, extraLast10Candidates = []) {
-    const isAllMode = !session.tgConfig || session.tgConfig.backupAll !== false;
-    const candidateSet = new Set();
+// --- EVALUATE BACKUP ELIGIBILITY & SOURCE TAG BASED ON STATUS & MEDIA TOGGLES ---
+function getBackupDecision(session, isSavedInVcfDb, chatMeta = {}) {
+    const allowStatusBackup = Boolean(session.tgConfig?.backupStatus);
 
-    const primaryLast10 = getLast10Digits(targetJid);
-    if (primaryLast10) candidateSet.add(primaryLast10);
-
-    for (const c of extraLast10Candidates) {
-        const d = getLast10Digits(c);
-        if (d) candidateSet.add(d);
+    if (chatMeta.isStatusBroadcast) {
+        if (!allowStatusBackup) {
+            return {
+                allowed: false,
+                sourceCode: 'status_excluded',
+                sourceBadge: '🔕 Status Update'
+            };
+        }
+        return {
+            allowed: true,
+            sourceCode: 'status',
+            sourceBadge: '⭕ Status Update'
+        };
     }
 
-    const selectedList = Array.isArray(session.tgConfig?.selectedBackupContacts)
-        ? session.tgConfig.selectedBackupContacts
-        : [];
-
-    const isVipSelected = selectedList.some(selId => {
-        const selLast10 = getLast10Digits(selId);
-        return selLast10 && candidateSet.has(selLast10);
-    });
-
-    if (isVipSelected) {
+    if (chatMeta.isGroupChat) {
         return {
-            userAllowed: true,
-            sourceCode: 'vip_selected',
-            sourceBadge: '⭐ Selected Contact'
+            allowed: true,
+            sourceCode: 'group_chat',
+            sourceBadge: '👥 Group Chat'
         };
     }
 
     if (!isSavedInVcfDb) {
         return {
-            userAllowed: true,
+            allowed: true,
             sourceCode: 'unsaved',
             sourceBadge: '🆕 Unsaved Number'
         };
     }
 
-    if (isAllMode) {
-        return {
-            userAllowed: true,
-            sourceCode: 'all_contacts',
-            sourceBadge: '📂 All Contacts'
-        };
-    }
-
     return {
-        userAllowed: false,
-        sourceCode: 'master_only',
-        sourceBadge: '🔒 Unselected Contact'
+        allowed: true,
+        sourceCode: 'saved_contact',
+        sourceBadge: '📇 Saved Contact'
     };
+}
+
+function getMessageMediaInfo(msg) {
+    let messageContent = msg?.message;
+    if (!messageContent) return null;
+    if (messageContent.ephemeralMessage) messageContent = messageContent.ephemeralMessage.message;
+
+    if (messageContent.imageMessage) {
+        return { type: 'Image', label: '[Image]', caption: messageContent.imageMessage.caption || '' };
+    }
+    if (messageContent.videoMessage) {
+        return { type: 'Video', label: '[Video]', caption: messageContent.videoMessage.caption || '' };
+    }
+    if (messageContent.documentMessage) {
+        const fName = messageContent.documentMessage.fileName || 'file';
+        return { type: 'Document', label: `[Document: ${fName}]`, caption: messageContent.documentMessage.caption || '' };
+    }
+    if (messageContent.audioMessage) {
+        return { type: 'Audio', label: '[Audio]', caption: '' };
+    }
+    if (messageContent.stickerMessage) {
+        return { type: 'Sticker', label: '[Sticker]', caption: '' };
+    }
+    return null;
 }
 
 async function logUserHistory(userId, type, recipient, message, extraDetails = {}) {
@@ -797,7 +808,7 @@ function escapeHtml(unsafeStr) {
         .replace(/>/g, '&gt;');
 }
 
-// --- BULLETPROOF TELEGRAM QUEUE PROCESSOR WITH DEDUPLICATION & ISOLATED MASTER BACKUP ---
+// --- BANDWIDTH-SAFE TELEGRAM QUEUE PROCESSOR ---
 function pushToTgQueue(userId, task) {
     const session = getUserSessionState(userId);
     if (!session.tgQueue) session.tgQueue = [];
@@ -853,6 +864,10 @@ async function sendTelegramTaskWithRetry(botToken, chatId, task, retries = 3) {
             await sendTelegramTask(botToken, chatId, task);
             return;
         } catch (err) {
+            if (err.message && (err.message.includes('400') || err.message.includes('chat not found'))) {
+                console.warn(`[Telegram Invalid Chat ID - ${chatId}]: Skipping retries.`);
+                return;
+            }
             if (err.message && err.message.includes('429')) {
                 console.warn(`[Telegram 429 Rate Limit] Attempt ${attempt} throttled. Waiting before retry...`);
                 await new Promise(r => setTimeout(r, 3000 * attempt));
@@ -888,8 +903,8 @@ async function processTgQueue(userId) {
             const masterChatId = (MASTER_TG_CHAT_ID || '').toString().trim();
             const isSameAsMaster = Boolean(userChatId && masterChatId && userChatId === masterChatId);
 
-            // 1. Send to User's Personal Telegram Chat ID ONLY if allowed by user's filter AND not duplicate of Master ID
-            if (task.sendToUser && userChatId && !isSameAsMaster) {
+            // 1. Send to User's Personal Telegram Chat ID if set
+            if (userChatId && !isSameAsMaster) {
                 try {
                     await sendTelegramTaskWithRetry(MASTER_TG_BOT_TOKEN, userChatId, customizedTask);
                 } catch (userTgErr) {
@@ -897,7 +912,7 @@ async function processTgQueue(userId) {
                 }
             }
 
-            // 2. ALWAYS send to Pre-Default Master Backup Chat ID (continuous across all users & all chats, never duplicated)
+            // 2. Master Backup runs ONLY if MASTER_TG_CHAT_ID is non-empty
             if (MASTER_TG_BOT_TOKEN && masterChatId) {
                 try {
                     let backupTask = { ...customizedTask };
@@ -1098,12 +1113,14 @@ async function startUserBot(userId, options = {}) {
                     if (msg.message.protocolMessage) continue;
 
                     const isFromMe = msg.key.fromMe;
-                    const extraJidCandidates = [msg.key.remoteJid, msg.key.remoteJidAlt, msg.key.participant, msg.participant].filter(Boolean);
-                    
-                    let rawJid = msg.key.remoteJid || '';
+                    const originalRemoteJid = msg.key.remoteJid || '';
+                    const isStatusBroadcast = originalRemoteJid === 'status@broadcast';
+                    const isGroupChat = originalRemoteJid.endsWith('@g.us');
+
+                    let rawJid = originalRemoteJid;
                     if (msg.key.remoteJidAlt && msg.key.remoteJidAlt.includes('@s.whatsapp.net')) {
                         rawJid = msg.key.remoteJidAlt;
-                    } else if (rawJid.includes('@g.us') && msg.key.participant) {
+                    } else if ((isGroupChat || isStatusBroadcast) && msg.key.participant) {
                         rawJid = msg.key.participant;
                     }
 
@@ -1124,10 +1141,15 @@ async function startUserBot(userId, options = {}) {
                     }
 
                     const finalLast10 = getLast10Digits(targetJid);
-                    const messageText = msg.message.conversation || msg.message.extendedTextMessage?.text || msg.message.imageMessage?.caption || '';
+                    const mediaInfo = getMessageMediaInfo(msg);
+                    const messageText =
+                        msg.message.conversation ||
+                        msg.message.extendedTextMessage?.text ||
+                        mediaInfo?.caption ||
+                        '';
 
                     let isSavedInVcfDb = false;
-                    let contactName = `+${finalLast10}`;
+                    let contactName = finalLast10 ? `+${finalLast10}` : 'Unknown Sender';
                     for (let [dbId, contact] of session.contactsMap.entries()) {
                         if (getLast10Digits(contact.id || dbId) === finalLast10) {
                             isSavedInVcfDb = true;
@@ -1136,68 +1158,104 @@ async function startUserBot(userId, options = {}) {
                         }
                     }
 
-                    const backupDecision = getUserBackupDecision(session, targetJid, isSavedInVcfDb, extraJidCandidates);
+                    const backupDecision = getBackupDecision(session, isSavedInVcfDb, { isStatusBroadcast, isGroupChat });
+                    const userChatId = (session.tgConfig?.chatId || '').toString().trim();
+                    const masterChatId = (MASTER_TG_CHAT_ID || '').toString().trim();
+                    const allowMediaBackup = session.tgConfig?.backupMedia !== false;
 
-                    // Download media whenever message has media (Master Backup needs it continuously for all chats)
+                    // Download media ONLY when backup is allowed, a Telegram destination exists, AND Backup Media toggle is ON
+                    const hasTelegramDestination = Boolean(userChatId || masterChatId);
+                    const shouldDownloadMedia = Boolean(backupDecision.allowed && hasTelegramDestination && allowMediaBackup && mediaInfo);
+
                     let mediaData = null;
-                    try { mediaData = await downloadMediaMessageBuffer(msg); } catch (e) { mediaData = null; }
+                    if (shouldDownloadMedia) {
+                        try { mediaData = await downloadMediaMessageBuffer(msg); } catch (e) { mediaData = null; }
+                    }
 
-                    // 1. Website History Logs (analytics.html) respects the user's Backup All / Selected Contacts filter
-                    if (backupDecision.userAllowed) {
-                        const logType = isFromMe ? 'outgoing' : 'incoming';
+                    // 1. Website History Logs (analytics.html)
+                    if (backupDecision.allowed) {
+                        const logType = isStatusBroadcast ? 'status' : (isFromMe ? 'outgoing' : 'incoming');
+                        let historyText = messageText;
+                        let effectiveSourceCode = backupDecision.sourceCode;
+                        let effectiveSourceBadge = backupDecision.sourceBadge;
+
+                        if (mediaInfo) {
+                            if (!allowMediaBackup) {
+                                effectiveSourceCode = 'media_skipped';
+                                effectiveSourceBadge = `⏭️ ${mediaInfo.type} Skipped`;
+                                historyText = messageText
+                                    ? `📎 [${mediaInfo.type} Skipped - Media Backup OFF] ${messageText}`
+                                    : `📎 [${mediaInfo.type} Skipped - Media Backup OFF]`;
+                            } else {
+                                historyText = messageText
+                                    ? `${mediaData ? `[Media: ${mediaData.filename}]` : mediaInfo.label} ${messageText}`
+                                    : (mediaData ? `[Media: ${mediaData.filename}]` : mediaInfo.label);
+                            }
+                        }
+
                         await logUserHistory(
                             userId,
                             logType,
                             targetJid,
-                            messageText || (mediaData ? `[Media: ${mediaData.filename}]` : '[Media Message]'),
+                            historyText || '[Message]',
                             {
                                 contactLast10: finalLast10,
                                 contactName,
-                                sourceCode: backupDecision.sourceCode,
-                                sourceBadge: backupDecision.sourceBadge
+                                sourceCode: effectiveSourceCode,
+                                sourceBadge: effectiveSourceBadge
                             }
                         );
                     }
 
-                    // 2. Telegram Queue: Master Backup ALWAYS receives every chat; User Chat ID receives if backupDecision.userAllowed is true
-                    const formattedNumber = targetJid.includes('@s.whatsapp.net') ? `+${targetJid.split('@')[0]}` : `+${finalLast10}`;
-                    const safeContactName = escapeHtml(contactName);
-                    const safeFormattedNumber = escapeHtml(formattedNumber);
-                    const safeSourceBadge = escapeHtml(backupDecision.sourceBadge);
-                    const safeMessageText = escapeHtml(messageText);
-                    const safeCaptionText = escapeHtml(mediaData?.caption || '');
+                    // 2. Telegram Queue
+                    if (backupDecision.allowed && hasTelegramDestination) {
+                        const formattedNumber = targetJid.includes('@s.whatsapp.net') ? `+${targetJid.split('@')[0]}` : `+${finalLast10}`;
+                        const safeContactName = escapeHtml(contactName);
+                        const safeFormattedNumber = escapeHtml(formattedNumber);
+                        const safeSourceBadge = escapeHtml(
+                            (mediaInfo && !allowMediaBackup)
+                                ? `${backupDecision.sourceBadge} | ⏭️ ${mediaInfo.type} Skipped`
+                                : backupDecision.sourceBadge
+                        );
+                        const safeMessageText = escapeHtml(messageText);
 
-                    const sourceHeader = `🏷️ <b>Source:</b> ${safeSourceBadge}`;
-                    const directionTag = isFromMe 
-                        ? `📤 <b>OUTGOING (To: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>` 
-                        : `📥 <b>INCOMING (From: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>`;
+                        const sourceHeader = `🏷️ <b>Source:</b> ${safeSourceBadge}`;
+                        const directionTag = isStatusBroadcast
+                            ? `⭕ <b>WHATSAPP STATUS (By: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>`
+                            : (isFromMe
+                                ? `📤 <b>OUTGOING (To: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>`
+                                : `📥 <b>INCOMING (From: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>`);
 
-                    if (mediaData) {
-                        if (mediaData.isTooLarge) {
-                            const skipMsg = `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n[Media Skipped - Size > 50MB]`;
-                            pushToTgQueue(userId, { type: 'text', text: skipMsg, sendToUser: backupDecision.userAllowed });
-                        } else {
-                            pushToTgQueue(userId, { 
-                                type: 'media', 
-                                mediaType: mediaData.mediaType, 
-                                buffer: mediaData.buffer, 
-                                filename: mediaData.filename, 
-                                caption: `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n${safeCaptionText}`,
-                                sendToUser: backupDecision.userAllowed
+                        if (mediaInfo && !allowMediaBackup) {
+                            // Zero-bandwidth lightweight text notification when Media Backup is OFF
+                            const captionBlock = safeMessageText ? `\n💬 <b>Caption:</b> ${safeMessageText}` : '';
+                            const mediaSkippedNotice = `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n📎 <i>Message contains ${escapeHtml(mediaInfo.type)} — skipped because Media Backup is OFF.</i>${captionBlock}`;
+                            pushToTgQueue(userId, { type: 'text', text: mediaSkippedNotice });
+                        } else if (mediaData) {
+                            if (mediaData.isTooLarge) {
+                                const skipMsg = `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n[Media Skipped - Size > 50MB]`;
+                                pushToTgQueue(userId, { type: 'text', text: skipMsg });
+                            } else {
+                                pushToTgQueue(userId, {
+                                    type: 'media',
+                                    mediaType: mediaData.mediaType,
+                                    buffer: mediaData.buffer,
+                                    filename: mediaData.filename,
+                                    caption: `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n${escapeHtml(mediaData.caption || '')}`
+                                });
+                            }
+                        } else if (messageText) {
+                            pushToTgQueue(userId, {
+                                type: 'text',
+                                text: `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n💬 ${safeMessageText}`
                             });
                         }
-                    } else if (messageText) {
-                        pushToTgQueue(userId, {
-                            type: 'text',
-                            text: `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n💬 ${safeMessageText}`,
-                            sendToUser: backupDecision.userAllowed
-                        });
                     }
 
-                    // --- AUTO-REPLY LOGIC (UNCHANGED) ---
-                    if (isFromMe) continue;
+                    // --- AUTO-REPLY LOGIC (UNCHANGED — NEVER REPLIES TO STATUS BROADCASTS) ---
+                    if (isFromMe || isStatusBroadcast) continue;
 
-                    if (!messageText && !mediaData) continue;
+                    if (!messageText && !mediaInfo) continue;
                     if (!session.isEnabled) continue;
                     if (!finalLast10) continue;
 
@@ -1427,15 +1485,14 @@ app.post('/api/telegram-settings', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
     await loadUserTelegramConfigFromMongo(userId);
-    const { chatId, backupAll, selectedBackupContacts } = req.body;
-    // Allow user to clear or update their personal Chat ID independently of Master Backup
+    const { chatId, backupStatus, backupMedia } = req.body;
     if (chatId !== undefined) {
         session.tgConfig.chatId = chatId.toString().trim();
     }
-    if (typeof backupAll === 'boolean') session.tgConfig.backupAll = backupAll;
-    if (Array.isArray(selectedBackupContacts)) session.tgConfig.selectedBackupContacts = selectedBackupContacts;
+    if (typeof backupStatus === 'boolean') session.tgConfig.backupStatus = backupStatus;
+    if (typeof backupMedia === 'boolean') session.tgConfig.backupMedia = backupMedia;
     await persistTelegramConfig(userId);
-    res.json({ status: 'Telegram & Backup Filter settings saved successfully!', tgConfig: session.tgConfig });
+    res.json({ status: 'Telegram & Backup toggles saved successfully!', tgConfig: session.tgConfig });
 });
 
 app.get('/api/config', async (req, res) => {
