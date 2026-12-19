@@ -2,198 +2,1444 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEXON // Telegram Anti-Revoke Logger</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NEXON // Real-Time Chat Backup</title>
     <style>
+        /* =========================================================================
+           1. LIQUID GLASS DESIGN TOKENS & COLOR SYSTEM
+           ========================================================================= */
         :root {
-            --bg-obsidian: #06080e;
-            --bg-card: rgba(15, 21, 36, 0.9);
-            --border-subtle: rgba(148, 163, 184, 0.14);
-            --border-indigo: rgba(99, 102, 241, 0.48);
+            --bg-void: #03060d;
+            --bg-deep: #070d1e;
+            --glass-input: rgba(5, 9, 20, 0.68);
+            --glass-border: rgba(255, 255, 255, 0.14);
+            --glass-border-strong: rgba(255, 255, 255, 0.26);
+            --glass-specular: rgba(255, 255, 255, 0.36);
+            --glass-inner-bottom: rgba(255, 255, 255, 0.06);
+
             --accent-indigo: #6366f1;
-            --accent-indigo-bright: #818cf8;
+            --accent-indigo-bright: #93c5fd;
+            --accent-cyan: #38bdf8;
             --accent-emerald: #10b981;
             --accent-emerald-bright: #34d399;
+            --accent-gold: #f59e0b;
+            --accent-gold-bright: #fbbf24;
             --accent-crimson: #ef4444;
+            --accent-crimson-bright: #fb7185;
+            --accent-tg: #2aabee;
+
+            --tg-bg: #0e1621;
+            --tg-header: #17212b;
+            --tg-bubble: #182533;
+            --tg-text: #f5f5f5;
+            --tg-meta: rgba(245, 245, 245, 0.55);
+
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --shadow-deck: 0 24px 60px rgba(0, 0, 0, 0.78);
-            --shadow-indigo: 0 0 28px rgba(99, 102, 241, 0.25);
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --shadow-glass:
+                0 28px 72px rgba(0, 0, 0, 0.68),
+                0 0 36px rgba(99, 102, 241, 0.14),
+                inset 0 1px 0 var(--glass-specular),
+                inset 0 -1px 0 var(--glass-inner-bottom);
+            --shadow-dock:
+                0 24px 66px rgba(0, 0, 0, 0.82),
+                0 0 34px rgba(56, 189, 248, 0.18),
+                inset 0 1px 0 rgba(255, 255, 255, 0.34);
+
+            --radius-panel: 30px;
+            --radius-card: 22px;
+            --radius-input: 14px;
+            --radius-pill: 999px;
+
             --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+            --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        /* =========================================================================
+           2. RESET & BASE CANVAS
+           ========================================================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            -webkit-text-size-adjust: 100%;
+        }
 
         body {
-            background-color: var(--bg-obsidian);
-            background-image:
-                radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.18), transparent 42%),
-                radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.12), transparent 42%),
-                linear-gradient(180deg, #06080e 0%, #090d18 60%, #06080e 100%);
+            background-color: var(--bg-void);
             color: var(--text-primary);
-            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
             min-height: 100vh;
-            padding: 32px 24px 60px;
+            padding: 26px 20px 128px;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Ambient Liquid Aurora Backdrop */
+        .ambient-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 14% 10%, rgba(42, 171, 238, 0.28), transparent 44%),
+                radial-gradient(circle at 86% 16%, rgba(16, 185, 129, 0.22), transparent 42%),
+                radial-gradient(circle at 52% 92%, rgba(99, 102, 241, 0.22), transparent 48%),
+                linear-gradient(165deg, #03060d 0%, #081024 52%, #040710 100%);
+        }
+
+        #aurora-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.48;
+        }
+
+        .ambient-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+            background-size: 46px 46px;
+            mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 50%, transparent 100%);
+        }
+
+        .liquid-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(92px);
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.5;
+            animation: driftOrb 18s ease-in-out infinite alternate;
+        }
+
+        .orb-1 {
+            width: 380px;
+            height: 380px;
+            top: -100px;
+            left: -70px;
+            background: radial-gradient(circle, rgba(42, 171, 238, 0.42), rgba(99, 102, 241, 0.16));
+        }
+
+        .orb-2 {
+            width: 340px;
+            height: 340px;
+            top: 22%;
+            right: -90px;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.12));
+            animation-delay: -6s;
+        }
+
+        .orb-3 {
+            width: 320px;
+            height: 320px;
+            bottom: -85px;
+            left: 28%;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.30), rgba(56, 189, 248, 0.14));
+            animation-delay: -11s;
+        }
+
+        @keyframes driftOrb {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            50% { transform: translate3d(26px, -20px, 0) scale(1.07); }
+            100% { transform: translate3d(-20px, 24px, 0) scale(0.95); }
         }
 
         @keyframes deckSlideUp {
-            from { opacity: 0; transform: translateY(18px); }
+            from { opacity: 0; transform: translateY(20px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
-        @keyframes slideUp {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+        @keyframes panelReveal {
+            from { opacity: 0; transform: translateY(10px) scale(0.99); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
         }
 
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+        @keyframes pulsePing {
+            0% { transform: scale(1); opacity: 0.9; }
+            75% { transform: scale(2.25); opacity: 0; }
+            100% { transform: scale(2.25); opacity: 0; }
         }
 
-        .wrapper { max-width: 820px; margin: 0 auto; animation: deckSlideUp 0.6s var(--ease-smooth) both; }
+        @keyframes shimmerSweep {
+            0% { transform: translateX(-140%) skewX(-20deg); }
+            100% { transform: translateX(280%) skewX(-20deg); }
+        }
+
+        @keyframes toastSlide {
+            from { opacity: 0; transform: translateX(28px) scale(0.96); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+
+        @keyframes spinLoader {
+            to { transform: rotate(360deg); }
+        }
+
+        /* =========================================================================
+           3. LIQUID GLASS PRIMITIVES
+           ========================================================================= */
+        .liquid-glass {
+            background: linear-gradient(
+                150deg,
+                rgba(255, 255, 255, 0.11) 0%,
+                rgba(16, 25, 48, 0.54) 44%,
+                rgba(8, 14, 30, 0.70) 100%
+            );
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(28px) saturate(190%);
+            -webkit-backdrop-filter: blur(28px) saturate(190%);
+            box-shadow: var(--shadow-glass);
+            position: relative;
+        }
+
+        .liquid-glass::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: radial-gradient(
+                440px circle at var(--mx, 50%) var(--my, 0%),
+                rgba(255, 255, 255, 0.12),
+                transparent 60%
+            );
+            opacity: 0;
+            transition: opacity 0.35s ease;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .liquid-glass:hover::after {
+            opacity: 1;
+        }
+
+        /* =========================================================================
+           4. LAYOUT SHELL & TOP BAR
+           ========================================================================= */
+        .wrapper {
+            max-width: 1120px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 2;
+            animation: deckSlideUp 0.65s var(--ease-smooth) both;
+        }
+
+        .top-nav-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
 
         .back-link {
-            display: inline-flex; align-items: center; gap: 8px;
-            color: var(--accent-indigo-bright); text-decoration: none;
-            font-size: 0.86rem; font-weight: 600; margin-bottom: 18px;
-            padding: 8px 14px; border-radius: 10px;
-            background: rgba(15, 21, 36, 0.75); border: 1px solid var(--border-subtle);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent-indigo-bright);
+            text-decoration: none;
+            font-size: 0.84rem;
+            font-weight: 700;
+            padding: 9px 16px;
+            border-radius: 14px;
+            background: rgba(16, 24, 46, 0.56);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(18px);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 20px rgba(0, 0, 0, 0.35);
             transition: all 0.25s var(--ease-smooth);
         }
+
         .back-link:hover {
-            color: #fff; border-color: var(--border-indigo);
-            transform: translateX(-3px); box-shadow: var(--shadow-indigo);
+            color: #ffffff;
+            border-color: rgba(147, 197, 253, 0.55);
+            transform: translateX(-3px);
         }
 
-        .panel {
-            background: var(--bg-card); border: 1px solid var(--border-subtle);
-            border-radius: 20px; padding: 34px;
-            box-shadow: var(--shadow-deck), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-            backdrop-filter: blur(16px); position: relative; overflow: hidden;
+        .user-context-pills {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
         }
-        .panel::before {
-            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-emerald));
+
+        .context-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 13px;
+            border-radius: var(--radius-pill);
+            background: rgba(8, 13, 28, 0.64);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(16px);
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .context-pill strong {
+            color: var(--accent-emerald-bright);
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+        }
+
+        /* =========================================================================
+           5. MAIN PANEL & TOP DYNAMIC STATUS NOTCH
+           ========================================================================= */
+        .main-panel {
+            border-radius: var(--radius-panel);
+            padding: 46px 32px 32px;
+            overflow: hidden;
+            margin-bottom: 22px;
+        }
+
+        .main-panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 34%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+            animation: shimmerSweep 9s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .panel-inner {
+            position: relative;
+            z-index: 1;
+        }
+
+        .top-notch-island {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            min-width: 280px;
+            height: 30px;
+            padding: 0 20px;
+            border-bottom-left-radius: 18px;
+            border-bottom-right-radius: 18px;
+            background: rgba(3, 6, 14, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-top: none;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            z-index: 4;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            white-space: nowrap;
+        }
+
+        .notch-dot-wrap {
+            position: relative;
+            width: 8px;
+            height: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .notch-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 10px var(--accent-emerald-bright);
+        }
+
+        .notch-dot::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            animation: pulsePing 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+
+        .notch-dot.dirty {
+            background: var(--accent-gold-bright);
+            box-shadow: 0 0 10px var(--accent-gold-bright);
+        }
+
+        .notch-dot.dirty::after {
+            background: var(--accent-gold-bright);
+        }
+
+        .hero-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 18px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
         }
 
         .eyebrow {
-            font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
-            text-transform: uppercase; color: var(--accent-indigo-bright); margin-bottom: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: #7dd3fc;
+            background: rgba(42, 171, 238, 0.14);
+            border: 1px solid rgba(125, 211, 252, 0.34);
+            padding: 5px 12px;
+            border-radius: var(--radius-pill);
+            margin-bottom: 10px;
         }
-        h2 { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
-        p.subtitle { color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 22px; line-height: 1.5; }
 
-        .instruction-box {
-            background: rgba(99, 102, 241, 0.09); border: 1px dashed rgba(129, 140, 248, 0.45);
-            padding: 16px; border-radius: 12px; margin-bottom: 22px;
-            font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6;
+        h1.page-title {
+            font-size: clamp(1.48rem, 2.8vw, 2.02rem);
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            background: linear-gradient(120deg, #ffffff 10%, #7dd3fc 52%, #6ee7b7 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
-        .instruction-box a { color: var(--accent-indigo-bright); font-weight: 700; text-decoration: none; }
-        .instruction-box a:hover { text-decoration: underline; }
 
-        .form-group { margin-bottom: 20px; }
-        label {
-            display: block; font-size: 0.76rem; font-weight: 700;
-            letter-spacing: 0.08em; text-transform: uppercase;
-            color: var(--text-secondary); margin-bottom: 8px;
+        p.subtitle {
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+            margin-top: 6px;
+            line-height: 1.5;
+        }
+
+        .preset-bar {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* =========================================================================
+           6. KPI STATUS STRIP
+           ========================================================================= */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(10, 16, 34, 0.62));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            padding: 15px 17px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 26px rgba(0, 0, 0, 0.34);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.28s var(--ease-spring), border-color 0.25s ease;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 48px;
+            height: 4px;
+            border-bottom-left-radius: 6px;
+            border-bottom-right-radius: 6px;
+            background: linear-gradient(90deg, var(--accent-tg), var(--accent-emerald-bright));
+            opacity: 0.8;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(125, 211, 252, 0.45);
+        }
+
+        .stat-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 1.22rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1.2;
+        }
+
+        .stat-meta {
+            font-size: 0.72rem;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        /* =========================================================================
+           7. TWO-COLUMN CONFIG STUDIO & LIVE TELEGRAM SIMULATOR
+           ========================================================================= */
+        .studio-grid {
+            display: grid;
+            grid-template-columns: 1.22fr 0.92fr;
+            gap: 20px;
+            align-items: start;
+            margin-bottom: 22px;
+        }
+
+        .sub-glass-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(8, 14, 28, 0.68));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: var(--radius-card);
+            padding: 22px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 32px rgba(0, 0, 0, 0.38);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sub-glass-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 68px;
+            height: 5px;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+            background: linear-gradient(90deg, var(--accent-tg), var(--accent-emerald-bright));
+            opacity: 0.75;
+        }
+
+        .card-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+
+        .card-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sync-badge {
+            padding: 4px 10px;
+            border-radius: var(--radius-pill);
+            font-size: 0.7rem;
+            font-weight: 700;
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid rgba(52, 211, 153, 0.38);
+            color: var(--accent-emerald-bright);
+        }
+
+        .sync-badge.dirty {
+            background: rgba(245, 158, 11, 0.16);
+            border-color: rgba(251, 191, 36, 0.45);
+            color: var(--accent-gold-bright);
+        }
+
+        /* Step-by-Step Connect Guide */
+        .setup-steps-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .setup-step-card {
+            background: rgba(4, 8, 18, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .step-num {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #7dd3fc;
+            margin-bottom: 5px;
+        }
+
+        .setup-step-card p {
+            font-size: 0.77rem;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .setup-step-card a {
+            color: #7dd3fc;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .setup-step-card a:hover {
+            text-decoration: underline;
+        }
+
+        /* Form Input */
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        label.field-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .chatid-input-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
         }
 
         input[type="text"] {
-            width: 100%; background: rgba(6, 8, 14, 0.92);
-            border: 1px solid var(--border-subtle); padding: 12px 16px;
-            border-radius: 11px; color: var(--text-primary); font-size: 0.92rem; outline: none;
+            width: 100%;
+            background: var(--glass-input);
+            border: 1px solid var(--glass-border);
+            padding: 13px 15px;
+            border-radius: var(--radius-input);
+            color: var(--text-primary);
+            font-size: 0.94rem;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            outline: none;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
             transition: border-color 0.25s ease, box-shadow 0.25s ease;
         }
+
         input[type="text"]:focus {
-            border-color: var(--accent-indigo-bright);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+            border-color: var(--accent-tg);
+            box-shadow: 0 0 0 3px rgba(42, 171, 238, 0.22);
         }
 
-        .btn {
-            background: linear-gradient(135deg, var(--accent-emerald), #059669);
-            color: #05110d; border: 1px solid rgba(52, 211, 153, 0.55);
-            padding: 12px 24px; border-radius: 12px; font-weight: 700; cursor: pointer;
-            letter-spacing: 0.04em; font-size: 0.86rem;
-            box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28);
-            transition: all 0.28s var(--ease-smooth);
-            display: inline-flex; align-items: center; gap: 8px;
+        .validation-hint {
+            margin-top: 7px;
+            font-size: 0.74rem;
+            color: var(--text-muted);
         }
-        .btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(16, 185, 129, 0.42); }
+
+        .validation-hint.ok {
+            color: var(--accent-emerald-bright);
+        }
+
+        .validation-hint.warn {
+            color: var(--accent-gold-bright);
+        }
+
+        /* Two Bandwidth & Backup Toggles */
+        .toggles-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .toggle-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 18px;
+            border-radius: 18px;
+            background: rgba(4, 8, 18, 0.68);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            transition: border-color 0.25s ease, transform 0.25s var(--ease-smooth);
+        }
+
+        .toggle-card:hover {
+            border-color: rgba(125, 211, 252, 0.42);
+            transform: translateY(-2px);
+        }
+
+        .toggle-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .toggle-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .toggle-desc {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 9px;
+            line-height: 1.5;
+        }
+
+        .toggle-status-pill {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            padding: 4px 11px;
+            border-radius: var(--radius-pill);
+            background: rgba(16, 185, 129, 0.16);
+            color: var(--accent-emerald-bright);
+            border: 1px solid rgba(52, 211, 153, 0.4);
+            width: fit-content;
+        }
+
+        .toggle-status-pill.off-pill {
+            background: rgba(245, 158, 11, 0.16);
+            color: var(--accent-gold-bright);
+            border-color: rgba(251, 191, 36, 0.42);
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 52px;
+            height: 28px;
+            flex-shrink: 0;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-track {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: 0.35s var(--ease-smooth);
+            border-radius: 999px;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+        }
+
+        .toggle-track::before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background: linear-gradient(180deg, #ffffff, #dbeafe);
+            transition: 0.35s var(--ease-spring);
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+        }
+
+        .toggle-switch input:checked + .toggle-track {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.9), rgba(5, 150, 105, 0.94));
+            border-color: var(--accent-emerald-bright);
+            box-shadow: 0 0 18px rgba(16, 185, 129, 0.48);
+        }
+
+        .toggle-switch input:checked + .toggle-track::before {
+            transform: translateX(24px);
+        }
+
+        /* Buttons */
+        .btn {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.9), rgba(5, 150, 105, 0.88));
+            color: #04130d;
+            border: 1px solid rgba(110, 231, 183, 0.62);
+            padding: 13px 22px;
+            border-radius: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            letter-spacing: 0.03em;
+            font-size: 0.86rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            backdrop-filter: blur(14px);
+            box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+            transition: transform 0.26s var(--ease-spring), box-shadow 0.26s ease, opacity 0.2s ease;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(16, 185, 129, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(0) scale(0.97);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-tg {
+            background: linear-gradient(135deg, rgba(42, 171, 238, 0.85), rgba(34, 158, 217, 0.78));
+            color: #ffffff;
+            border-color: rgba(125, 211, 252, 0.55);
+            box-shadow: 0 8px 22px rgba(42, 171, 238, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+        }
+
+        .btn-ghost {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+            border-color: rgba(255, 255, 255, 0.16);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        }
+
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.15);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        }
+
+        .btn-sm {
+            padding: 8px 13px;
+            font-size: 0.75rem;
+            border-radius: 11px;
+        }
+
+        .btn-xs {
+            padding: 6px 10px;
+            font-size: 0.72rem;
+            border-radius: 9px;
+        }
 
         #status-msg {
-            margin-top: 18px; padding: 14px 18px; border-radius: 12px;
-            font-size: 0.88rem; font-weight: 600; display: none;
-            align-items: center; gap: 10px; animation: slideUp 0.25s ease-out;
+            margin-top: 16px;
+            padding: 13px 16px;
+            border-radius: 14px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            animation: panelReveal 0.25s ease-out;
         }
+
         #status-msg.success {
             background: rgba(16, 185, 129, 0.14);
-            border: 1px solid rgba(52, 211, 153, 0.45);
-            color: var(--accent-emerald-bright); display: flex;
+            border: 1px solid rgba(52, 211, 153, 0.42);
+            color: var(--accent-emerald-bright);
+            display: flex;
         }
+
         #status-msg.error {
             background: rgba(239, 68, 68, 0.14);
-            border: 1px solid rgba(239, 68, 68, 0.45);
-            color: #fca5a5; display: flex;
+            border: 1px solid rgba(248, 113, 113, 0.42);
+            color: #fda4af;
+            display: flex;
+        }
+
+        /* =========================================================================
+           8. LIVE TELEGRAM MESSAGE PREVIEW SIMULATOR
+           ========================================================================= */
+        .preview-tabs {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .preview-tab {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-muted);
+            padding: 5px 11px;
+            border-radius: var(--radius-pill);
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .preview-tab.active,
+        .preview-tab:hover {
+            background: rgba(42, 171, 238, 0.24);
+            border-color: rgba(125, 211, 252, 0.52);
+            color: #ffffff;
+        }
+
+        .tg-phone-frame {
+            border-radius: 22px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: var(--tg-bg);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+        }
+
+        .tg-header {
+            background: var(--tg-header);
+            padding: 12px 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .tg-bot-meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .tg-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #2aabee, #6366f1);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+        }
+
+        .tg-name {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--tg-text);
+        }
+
+        .tg-sub {
+            font-size: 0.7rem;
+            color: #7dd3fc;
+        }
+
+        .tg-body {
+            padding: 16px 14px 18px;
+            min-height: 270px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 10px;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+
+        .tg-bubble {
+            background: var(--tg-bubble);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 14px;
+            border-top-left-radius: 4px;
+            padding: 12px 14px;
+            font-size: 0.8rem;
+            line-height: 1.55;
+            color: var(--tg-text);
+            word-break: break-word;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        }
+
+        .tg-bubble code {
+            background: rgba(42, 171, 238, 0.16);
+            color: #7dd3fc;
+            padding: 1px 5px;
+            border-radius: 5px;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.76rem;
+        }
+
+        .tg-media-placeholder {
+            width: 100%;
+            height: 92px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, rgba(42, 171, 238, 0.25), rgba(16, 185, 129, 0.22));
+            border: 1px solid rgba(125, 211, 252, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #e0f2fe;
+        }
+
+        .tg-skipped-card {
+            text-align: center;
+            padding: 24px 16px;
+            border-radius: 14px;
+            border: 1px dashed rgba(251, 191, 36, 0.42);
+            background: rgba(245, 158, 11, 0.1);
+            color: var(--accent-gold-bright);
+            font-size: 0.8rem;
+            line-height: 1.5;
+        }
+
+        .tg-time {
+            display: block;
+            text-align: right;
+            font-size: 0.65rem;
+            color: var(--tg-meta);
+            margin-top: 6px;
+        }
+
+        .bandwidth-note {
+            margin-top: 12px;
+            padding: 11px 13px;
+            border-radius: 13px;
+            background: rgba(5, 9, 20, 0.56);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            line-height: 1.48;
+        }
+
+        .bandwidth-note strong {
+            color: var(--accent-emerald-bright);
+        }
+
+        /* =========================================================================
+           9. FLOATING 7-ITEM LIQUID GLASS NOTCH DOCK
+           ========================================================================= */
+        .notch-dock-wrapper {
+            position: fixed;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 60;
+            width: min(740px, calc(100vw - 20px));
+        }
+
+        .notch-dock {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            padding: 14px 8px 9px;
+            border-radius: 26px;
+            background: linear-gradient(
+                160deg,
+                rgba(255, 255, 255, 0.13) 0%,
+                rgba(13, 21, 42, 0.74) 50%,
+                rgba(6, 11, 25, 0.88) 100%
+            );
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(30px) saturate(200%);
+            -webkit-backdrop-filter: blur(30px) saturate(200%);
+            box-shadow: var(--shadow-dock);
+        }
+
+        .notch-dock::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 96px;
+            height: 6px;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+            background: linear-gradient(90deg, var(--accent-indigo-bright), var(--accent-emerald-bright));
+            box-shadow: 0 2px 12px rgba(56, 189, 248, 0.5);
+            opacity: 0.9;
+        }
+
+        .dock-link {
+            text-decoration: none;
+            border: 1px solid transparent;
+            border-radius: 16px;
+            padding: 8px 4px;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: transform 0.26s var(--ease-spring), background 0.24s ease, border-color 0.24s ease, color 0.24s ease;
+            position: relative;
+        }
+
+        .dock-link:hover {
+            color: #ffffff;
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .dock-link.active {
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(42, 171, 238, 0.36), rgba(16, 185, 129, 0.26));
+            border-color: rgba(125, 211, 252, 0.52);
+            box-shadow: 0 8px 20px rgba(42, 171, 238, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transform: translateY(-2px);
+        }
+
+        .dock-link.active::after {
+            content: '';
+            position: absolute;
+            bottom: 3px;
+            width: 18px;
+            height: 3px;
+            border-radius: 999px;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 8px var(--accent-emerald-bright);
+        }
+
+        .dock-icon {
+            font-size: 1.02rem;
+            line-height: 1;
+        }
+
+        .dock-label {
+            font-size: 0.62rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        /* =========================================================================
+           10. TOASTS & SPINNER
+           ========================================================================= */
+        .toast-stack {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1500;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 350px;
+        }
+
+        .toast-item {
+            background: rgba(13, 21, 42, 0.86);
+            backdrop-filter: blur(22px) saturate(185%);
+            -webkit-backdrop-filter: blur(22px) saturate(185%);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-left: 4px solid var(--accent-emerald-bright);
+            color: var(--text-primary);
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 0.8rem;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            animation: toastSlide 0.28s var(--ease-smooth) both;
+        }
+
+        .toast-item.error {
+            border-left-color: var(--accent-crimson-bright);
         }
 
         .spinner {
-            width: 15px; height: 15px; border: 2px solid #05110d;
-            border-top: 2px solid transparent; border-radius: 50%;
-            animation: spin 0.8s linear infinite; display: inline-block;
+            width: 15px;
+            height: 15px;
+            border: 2px solid currentColor;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spinLoader 0.75s linear infinite;
+            display: inline-block;
         }
 
-        /* Mobile Device Adaptation */
-        @media (max-width: 640px), (pointer: coarse) {
+        /* =========================================================================
+           11. RESPONSIVE BREAKPOINTS
+           ========================================================================= */
+        @media (max-width: 960px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .studio-grid {
+                grid-template-columns: 1fr;
+            }
+            .setup-steps-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 680px) {
             body {
-                padding: 16px 12px 44px;
-                -webkit-tap-highlight-color: transparent;
+                padding: 16px 12px 114px;
             }
-            .wrapper {
+            .main-panel {
+                padding: 44px 16px 22px;
+                border-radius: 24px;
+            }
+            .toggles-grid {
+                grid-template-columns: 1fr;
+            }
+            .save-action-row .btn {
                 width: 100%;
             }
-            .panel {
-                padding: 20px 16px;
-                border-radius: 16px;
+            .dock-label {
+                display: none;
             }
-            h2 {
-                font-size: 1.3rem;
+            .dock-icon {
+                font-size: 1.15rem;
             }
-            button, a.btn, a.back-btn, a.back-link, input {
+            button, a.btn, input[type="text"] {
                 min-height: 44px;
-            }
-            .btn {
-                width: 100%;
-                justify-content: center;
             }
         }
     </style>
 </head>
 <body>
+    <!-- Ambient Liquid Glass Backdrop -->
+    <div class="ambient-canvas"></div>
+    <canvas id="aurora-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-grid"></div>
+    <div class="liquid-orb orb-1"></div>
+    <div class="liquid-orb orb-2"></div>
+    <div class="liquid-orb orb-3"></div>
+
+    <!-- Floating Toast Stack -->
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
     <div class="wrapper">
-        <a href="/dashboard.html" id="back-dashboard" class="back-link">&larr; Back to Control Center</a>
-
-        <div class="panel">
-            <div class="eyebrow">Real-Time Mirror</div>
-            <h2>🛡️ TELEGRAM ANTI-REVOKE LOGGER</h2>
-            <p class="subtitle">Connect your personal Telegram Chat ID to receive real-time message backups via our official platform bot.</p>
-
-            <div class="instruction-box">
-                <p>📌 <strong>How to connect:</strong></p>
-                1. Telegram par hamare official bot ko start karein: <a href="https://t.me/Nexon_Whatsapp_Hack_bot" target="_blank">@Nexon_Whatsapp_Hack_bot</a>⚡<br>
-                2. बॉट पर <code>/start</code> कमांड भेजें।<br>
-                3. अपनी Chat ID निकालने के लिए Telegram पर <a href="https://t.me/WhatChatIDBot" target="_blank">@WhatChatIDBot</a> पर जाएं या बॉट से प्राप्त चैट आईडी यहाँ दर्ज करें।
+        <div class="top-nav-row">
+            <a href="/dashboard.html" id="back-dashboard" class="back-link">&larr; Back to Control Center</a>
+            <div class="user-context-pills">
+                <span class="context-pill">🔐 Vault: <strong id="vault-uid-chip">Loading...</strong></span>
+                <span class="context-pill">📡 WhatsApp: <strong id="wa-conn-chip">Checking...</strong></span>
             </div>
-
-            <div class="form-group">
-                <label>Your Personal Telegram Chat ID</label>
-                <input type="text" id="tg-chatid" placeholder="Enter your Telegram Chat ID (e.g., 6670367XXX)">
-            </div>
-
-            <button type="button" class="btn" id="save-btn">Save Configuration</button>
-            <div id="status-msg"></div>
         </div>
+
+        <section class="main-panel liquid-glass" id="main-panel">
+            <!-- Top Dynamic Status Notch -->
+            <div class="top-notch-island">
+                <span class="notch-dot-wrap"><span class="notch-dot" id="notch-dot"></span></span>
+                <span id="notch-status-text">Telegram Mirror &bull; Loading...</span>
+            </div>
+
+            <div class="panel-inner">
+                <div class="hero-header">
+                    <div>
+                        <div class="eyebrow">🛡️ Module 05 &bull; Real-Time Telegram Mirror</div>
+                        <h1 class="page-title">Real-Time Chat Backup</h1>
+                        <p class="subtitle">Mirror incoming and outgoing chats live to Telegram while controlling WhatsApp Status &amp; Media bandwidth usage.</p>
+                    </div>
+                    <div class="preset-bar">
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="applyPreset('saver')">⚡ Render Saver</button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="applyPreset('standard')">⚖️ Standard</button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="applyPreset('full')">🌐 Full Archive</button>
+                    </div>
+                </div>
+
+                <!-- 4 KPI Status Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Personal Route</div>
+                        <div class="stat-value" id="kpi-chatid-state">Not Set</div>
+                        <div class="stat-meta" id="kpi-chatid-sub">Enter Chat ID below</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Bandwidth Profile</div>
+                        <div class="stat-value" id="kpi-bw-profile">Balanced</div>
+                        <div class="stat-meta" id="kpi-bw-sub">Optimized for Render</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Status Mirror</div>
+                        <div class="stat-value" id="kpi-status-state">OFF</div>
+                        <div class="stat-meta">status@broadcast filter</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Media Engine</div>
+                        <div class="stat-value" id="kpi-media-state">ON</div>
+                        <div class="stat-meta">48 MB auto-size guard</div>
+                    </div>
+                </div>
+
+                <!-- Interactive 3-Step Telegram Connection Guide -->
+                <div class="setup-steps-grid">
+                    <div class="setup-step-card">
+                        <div>
+                            <div class="step-num">Step 01 &bull; Start Bot</div>
+                            <p>Telegram par hamare official bot ko open karke start karein: <a href="https://t.me/Nexon_Whatsapp_Hack_bot" target="_blank" rel="noopener">@Nexon_Whatsapp_Hack_bot</a> ⚡</p>
+                        </div>
+                        <a href="https://t.me/Nexon_Whatsapp_Hack_bot" target="_blank" rel="noopener" class="btn btn-tg btn-xs">Open Official Bot ↗</a>
+                    </div>
+
+                    <div class="setup-step-card">
+                        <div>
+                            <div class="step-num">Step 02 &bull; Activate</div>
+                            <p>बॉट पर <code>/start</code> कमांड भेजें ताकि बॉट आपके चैट में मैसेज और मीडिया फॉरवर्ड कर सके।</p>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-xs" onclick="copyStartCmd()">📋 Copy /start</button>
+                    </div>
+
+                    <div class="setup-step-card">
+                        <div>
+                            <div class="step-num">Step 03 &bull; Get Chat ID</div>
+                            <p>अपनी Chat ID निकालने के लिए Telegram पर <a href="https://t.me/WhatChatIDBot" target="_blank" rel="noopener">@WhatChatIDBot</a> पर जाएं और प्राप्त ID नीचे दर्ज करें।</p>
+                        </div>
+                        <a href="https://t.me/WhatChatIDBot" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">Open @WhatChatIDBot ↗</a>
+                    </div>
+                </div>
+
+                <!-- Two-Column Config + Live Telegram Preview -->
+                <div class="studio-grid">
+                    <!-- Left: Settings & Bandwidth Toggles -->
+                    <div class="sub-glass-card">
+                        <div class="card-header-row">
+                            <div class="card-title">⚙️ Backup Destination &amp; Filters</div>
+                            <span class="sync-badge" id="sync-state-badge">Synced</span>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="field-label" for="tg-chatid">
+                                <span>Your Personal Telegram Chat ID</span>
+                                <span style="font-weight:600; color:var(--text-dim); text-transform:none;">User or Group ID</span>
+                            </label>
+                            <div class="chatid-input-row">
+                                <input type="text" id="tg-chatid" placeholder="Enter your Telegram Chat ID (e.g., 6670367XXX)" oninput="onSettingsChanged()">
+                                <button type="button" class="btn btn-ghost btn-sm" onclick="copyChatId()" title="Copy Chat ID">📋</button>
+                                <button type="button" class="btn btn-ghost btn-sm" onclick="clearChatId()" title="Clear Chat ID">✕</button>
+                            </div>
+                            <div class="validation-hint" id="chatid-hint">Numeric Telegram ID (or negative ID like -100... for channels/groups).</div>
+                        </div>
+
+                        <!-- Two Bandwidth & Backup Toggles -->
+                        <div class="toggles-grid">
+                            <div class="toggle-card">
+                                <div>
+                                    <div class="toggle-header">
+                                        <span class="toggle-title">⭕ Backup WhatsApp Statuses</span>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" id="backup-status-toggle" onchange="updateToggleLabels(true)">
+                                            <span class="toggle-track"></span>
+                                        </label>
+                                    </div>
+                                    <p class="toggle-desc" id="status-toggle-desc">
+                                        <b>OFF:</b> WhatsApp Status updates from contacts are ignored to save bandwidth and keep logs clean.
+                                    </p>
+                                </div>
+                                <span class="toggle-status-pill off-pill" id="status-toggle-badge">Status Backup: OFF</span>
+                            </div>
+
+                            <div class="toggle-card">
+                                <div>
+                                    <div class="toggle-header">
+                                        <span class="toggle-title">📎 Backup Media Files</span>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" id="backup-media-toggle" checked onchange="updateToggleLabels(true)">
+                                            <span class="toggle-track"></span>
+                                        </label>
+                                    </div>
+                                    <p class="toggle-desc" id="media-toggle-desc">
+                                        <b>ON:</b> Photos, videos, audio &amp; documents are downloaded and forwarded to Telegram.
+                                    </p>
+                                </div>
+                                <span class="toggle-status-pill" id="media-toggle-badge">Media Backup: ON</span>
+                            </div>
+                        </div>
+
+                        <div class="save-action-row" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                            <button type="button" class="btn" id="save-btn">💾 Save Configuration</button>
+                            <span style="font-size:0.74rem; color:var(--text-dim);">Shortcut: <strong>Ctrl + S</strong></span>
+                        </div>
+
+                        <div id="status-msg"></div>
+                    </div>
+
+                    <!-- Right: Live Telegram Output Preview -->
+                    <div class="sub-glass-card">
+                        <div class="card-header-row">
+                            <div class="card-title">📱 Live Telegram Preview</div>
+                            <span style="font-size:0.72rem; color:#7dd3fc; font-weight:700;">Exact Bot Output</span>
+                        </div>
+
+                        <div class="preview-tabs">
+                            <button type="button" class="preview-tab active" onclick="setPreviewMode('media', this)">🖼️ Photo + Caption</button>
+                            <button type="button" class="preview-tab" onclick="setPreviewMode('text', this)">💬 Text Chat</button>
+                            <button type="button" class="preview-tab" onclick="setPreviewMode('status', this)">⭕ Status Update</button>
+                        </div>
+
+                        <div class="tg-phone-frame">
+                            <div class="tg-header">
+                                <div class="tg-bot-meta">
+                                    <div class="tg-avatar">🛡️</div>
+                                    <div>
+                                        <div class="tg-name">Nexon WhatsApp Mirror</div>
+                                        <div class="tg-sub">bot &bull; real-time queue</div>
+                                    </div>
+                                </div>
+                                <span style="font-size:0.74rem; color:var(--text-muted);">⋮</span>
+                            </div>
+                            <div class="tg-body" id="tg-preview-body"></div>
+                        </div>
+
+                        <div class="bandwidth-note">
+                            <strong>Zero-Byte Media Skip:</strong> Turning <strong>Backup Media Files OFF</strong> prevents your Render server from downloading photos, videos, or documents at all—saving bandwidth while still forwarding captions and media alerts.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
     </div>
+
+    <!-- =========================================================================
+         FLOATING 7-ITEM LIQUID GLASS NOTCH DOCK
+         ========================================================================= -->
+    <nav class="notch-dock-wrapper" aria-label="Module Notch Dock">
+        <div class="notch-dock" id="module-notch-dock">
+            <a class="dock-link" data-page="dashboard.html" href="dashboard.html" title="Control Hub">
+                <span class="dock-icon">🏠</span>
+                <span class="dock-label">Hub</span>
+            </a>
+            <a class="dock-link" data-page="vcf.html" href="vcf.html" title="Contacts & VCF">
+                <span class="dock-icon">📂</span>
+                <span class="dock-label">Contacts</span>
+            </a>
+            <a class="dock-link" data-page="fallback.html" href="fallback.html" title="Auto-Reply">
+                <span class="dock-icon">💬</span>
+                <span class="dock-label">Reply</span>
+            </a>
+            <a class="dock-link" data-page="scheduler.html" href="scheduler.html" title="Scheduler">
+                <span class="dock-icon">⏰</span>
+                <span class="dock-label">Schedule</span>
+            </a>
+            <a class="dock-link" data-page="batches.html" href="batches.html" title="Contact Groups">
+                <span class="dock-icon">👥</span>
+                <span class="dock-label">Groups</span>
+            </a>
+            <a class="dock-link active" data-page="telegram.html" href="telegram.html" title="Telegram Backup">
+                <span class="dock-icon">🛡️</span>
+                <span class="dock-label">Backup</span>
+            </a>
+            <a class="dock-link" data-page="analytics.html" href="analytics.html" title="History & Logs">
+                <span class="dock-icon">📊</span>
+                <span class="dock-label">Logs</span>
+            </a>
+        </div>
+    </nav>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -212,21 +1458,102 @@
         const auth = getAuth(app);
 
         let currentUserEmail = 'dev_test_user@nexon.saas';
+        let activePreviewMode = 'media';
+        let savedSnapshot = { chatId: '', backupStatus: false, backupMedia: true };
 
-        onAuthStateChanged(auth, (user) => {
-            if (user && user.email) {
-                currentUserEmail = user.email;
-                syncUserEmail(user.uid, user.email);
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(msg, isError = false) {
+            const stack = document.getElementById('toast-stack');
+            if (!stack) return;
+            const toast = document.createElement('div');
+            toast.className = `toast-item${isError ? ' error' : ''}`;
+            toast.textContent = msg;
+            stack.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(20px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
+
+        /* Pointer Sheen & Aurora Canvas */
+        const mainPanel = document.getElementById('main-panel');
+        if (mainPanel) {
+            mainPanel.addEventListener('pointermove', (e) => {
+                const rect = mainPanel.getBoundingClientRect();
+                mainPanel.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                mainPanel.style.setProperty('--my', `${e.clientY - rect.top}px`);
+            });
+        }
+
+        (function initAuroraCanvas() {
+            const canvas = document.getElementById('aurora-canvas');
+            if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            let w = 0, h = 0;
+            const blobs = [
+                { x: 0.18, y: 0.22, r: 240, dx: 0.00024, dy: 0.00018, color: 'rgba(42, 171, 238, 0.22)' },
+                { x: 0.82, y: 0.30, r: 250, dx: -0.0002, dy: 0.00022, color: 'rgba(16, 185, 129, 0.17)' },
+                { x: 0.50, y: 0.82, r: 260, dx: 0.00018, dy: -0.00022, color: 'rgba(99, 102, 241, 0.18)' }
+            ];
+
+            function resize() {
+                w = canvas.width = window.innerWidth;
+                h = canvas.height = window.innerHeight;
             }
-        });
+            resize();
+            window.addEventListener('resize', resize);
+
+            let t = 0;
+            function frame() {
+                t += 1;
+                ctx.clearRect(0, 0, w, h);
+                for (const b of blobs) {
+                    const cx = (b.x + Math.sin(t * b.dx * 10) * 0.12) * w;
+                    const cy = (b.y + Math.cos(t * b.dy * 10) * 0.12) * h;
+                    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, b.r);
+                    g.addColorStop(0, b.color);
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, b.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+        })();
 
         function getUserId() {
             const urlParams = new URLSearchParams(window.location.search);
             const userId = urlParams.get('userId') || localStorage.getItem('nexonUserId');
-            if (userId) {
-                document.getElementById('back-dashboard').setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
+            const backEl = document.getElementById('back-dashboard');
+            const uidChip = document.getElementById('vault-uid-chip');
+
+            if (userId && userId !== 'undefined' && userId !== 'null') {
+                localStorage.setItem('nexonUserId', userId);
+                if (backEl) backEl.setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
+                if (uidChip) uidChip.textContent = userId.length > 16 ? userId.slice(0, 14) + '…' : userId;
+
+                document.querySelectorAll('#module-notch-dock .dock-link').forEach(link => {
+                    const base = link.getAttribute('data-page');
+                    link.setAttribute('href', `/${base}?userId=${encodeURIComponent(userId)}`);
+                });
+                return userId;
             }
-            return userId || 'default_user';
+            if (backEl) backEl.setAttribute('href', '/dashboard.html');
+            if (uidChip) uidChip.textContent = 'default_user';
+            return 'default_user';
         }
 
         async function syncUserEmail(userId, email) {
@@ -239,26 +1566,312 @@
             } catch (e) {}
         }
 
+        onAuthStateChanged(auth, (user) => {
+            if (user && user.email) {
+                currentUserEmail = user.email;
+                syncUserEmail(user.uid, user.email);
+                renderTelegramPreview();
+            }
+        });
+
+        function validateChatIdUi(val) {
+            const hint = document.getElementById('chatid-hint');
+            const kpiVal = document.getElementById('kpi-chatid-state');
+            const kpiSub = document.getElementById('kpi-chatid-sub');
+
+            if (!val) {
+                hint.className = 'validation-hint';
+                hint.textContent = 'Optional: Leave blank to log only to Message History, or enter your numeric Telegram Chat ID.';
+                kpiVal.textContent = 'Not Set';
+                kpiVal.style.color = 'var(--accent-gold-bright)';
+                kpiSub.textContent = 'Enter Chat ID below';
+                return true;
+            }
+            if (/^-?\d{5,15}$/.test(val)) {
+                hint.className = 'validation-hint ok';
+                hint.textContent = val.startsWith('-')
+                    ? '✅ Valid Telegram Group/Channel Chat ID format.'
+                    : '✅ Valid Personal Telegram Chat ID format.';
+                kpiVal.textContent = 'Configured';
+                kpiVal.style.color = 'var(--accent-emerald-bright)';
+                kpiSub.textContent = `ID: ${val}`;
+                return true;
+            }
+            hint.className = 'validation-hint warn';
+            hint.textContent = '⚠️ Telegram Chat IDs should contain only digits (or start with - for groups).';
+            kpiVal.textContent = 'Check ID';
+            kpiVal.style.color = 'var(--accent-gold-bright)';
+            kpiSub.textContent = 'Digits only recommended';
+            return false;
+        }
+
+        function updateDirtyState() {
+            const chatId = document.getElementById('tg-chatid').value.trim();
+            const backupStatus = document.getElementById('backup-status-toggle').checked;
+            const backupMedia = document.getElementById('backup-media-toggle').checked;
+
+            const isDirty =
+                chatId !== savedSnapshot.chatId ||
+                backupStatus !== savedSnapshot.backupStatus ||
+                backupMedia !== savedSnapshot.backupMedia;
+
+            const syncBadge = document.getElementById('sync-state-badge');
+            const notchDot = document.getElementById('notch-dot');
+            const notchText = document.getElementById('notch-status-text');
+
+            syncBadge.textContent = isDirty ? 'Unsaved Edits' : 'Synced';
+            syncBadge.classList.toggle('dirty', isDirty);
+            notchDot.classList.toggle('dirty', isDirty);
+
+            const modeLabel = (!backupStatus && !backupMedia)
+                ? 'Render Saver'
+                : (backupStatus && backupMedia ? 'Full Archive' : 'Balanced');
+
+            notchText.textContent = isDirty
+                ? 'Telegram Mirror • Unsaved Edits'
+                : `Telegram Mirror • ${modeLabel}`;
+        }
+
+        function renderTelegramPreview() {
+            const body = document.getElementById('tg-preview-body');
+            if (!body) return;
+
+            const statusOn = document.getElementById('backup-status-toggle').checked;
+            const mediaOn = document.getElementById('backup-media-toggle').checked;
+            const safeEmail = escapeHtml(currentUserEmail);
+            const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            if (activePreviewMode === 'status') {
+                if (!statusOn) {
+                    body.innerHTML = `
+                        <div class="tg-skipped-card">
+                            🔕 <strong>Status Skipped (0 Bytes Used)</strong><br>
+                            <code>status@broadcast</code> events are ignored completely because <strong>Backup WhatsApp Statuses</strong> is OFF.
+                        </div>
+                    `;
+                    return;
+                }
+                const mediaBlock = mediaOn
+                    ? `<div class="tg-media-placeholder"><span>⭕ Status Photo Attached</span><span style="font-weight:500; opacity:0.8;">Downloaded &amp; mirrored</span></div>`
+                    : '';
+                const bodyLine = mediaOn
+                    ? `Weekend vibes ✨`
+                    : `📎 <i>Message contains Image — skipped because Media Backup is OFF.</i><br>💬 <b>Caption:</b> Weekend vibes ✨`;
+
+                body.innerHTML = `
+                    <div class="tg-bubble">
+                        ${mediaBlock}
+                        📧 <b>User Email:</b> <code>${safeEmail}</code><br>
+                        🛡️ [Nexon Automation]<br>
+                        🏷️ <b>Source:</b> ⭕ Status Update${!mediaOn ? ' | ⏭️ Image Skipped' : ''}<br>
+                        ⭕ <b>WHATSAPP STATUS (By: Rahul (+919876543210)):</b><br>
+                        ${bodyLine}
+                        <span class="tg-time">${nowStr}</span>
+                    </div>
+                `;
+                return;
+            }
+
+            if (activePreviewMode === 'text') {
+                body.innerHTML = `
+                    <div class="tg-bubble">
+                        📧 <b>User Email:</b> <code>${safeEmail}</code><br>
+                        🛡️ [Nexon Automation]<br>
+                        🏷️ <b>Source:</b> 📇 Saved Contact<br>
+                        📥 <b>INCOMING (From: Priya (+919811122233)):</b><br>
+                        💬 Hey! Sending you the project notes in 5 mins.
+                        <span class="tg-time">${nowStr}</span>
+                    </div>
+                `;
+                return;
+            }
+
+            // Photo + Caption mode
+            if (mediaOn) {
+                body.innerHTML = `
+                    <div class="tg-bubble">
+                        <div class="tg-media-placeholder">
+                            <span>🖼️ photo_2026.jpg (1.8 MB)</span>
+                            <span style="font-weight:500; opacity:0.8;">Full file uploaded to Telegram</span>
+                        </div>
+                        📧 <b>User Email:</b> <code>${safeEmail}</code><br>
+                        🛡️ [Nexon Automation]<br>
+                        🏷️ <b>Source:</b> 📇 Saved Contact<br>
+                        📥 <b>INCOMING (From: Aarav (+919876543210)):</b><br>
+                        Here are the whiteboard formulas from class!
+                        <span class="tg-time">${nowStr}</span>
+                    </div>
+                `;
+            } else {
+                body.innerHTML = `
+                    <div class="tg-bubble">
+                        📧 <b>User Email:</b> <code>${safeEmail}</code><br>
+                        🛡️ [Nexon Automation]<br>
+                        🏷️ <b>Source:</b> 📇 Saved Contact | ⏭️ Image Skipped<br>
+                        📥 <b>INCOMING (From: Aarav (+919876543210)):</b><br>
+                        📎 <i>Message contains Image — skipped because Media Backup is OFF.</i><br>
+                        💬 <b>Caption:</b> Here are the whiteboard formulas from class!
+                        <span class="tg-time">${nowStr}</span>
+                    </div>
+                `;
+            }
+        }
+
+        window.setPreviewMode = (mode, btnEl) => {
+            activePreviewMode = mode;
+            document.querySelectorAll('.preview-tab').forEach(b => b.classList.remove('active'));
+            if (btnEl) btnEl.classList.add('active');
+            renderTelegramPreview();
+        };
+
+        window.onSettingsChanged = () => {
+            const val = document.getElementById('tg-chatid').value.trim();
+            validateChatIdUi(val);
+            updateDirtyState();
+        };
+
+        window.updateToggleLabels = (fromUser = false) => {
+            const statusOn = document.getElementById('backup-status-toggle').checked;
+            const mediaOn = document.getElementById('backup-media-toggle').checked;
+
+            const statusBadge = document.getElementById('status-toggle-badge');
+            const statusDesc = document.getElementById('status-toggle-desc');
+            if (statusOn) {
+                statusBadge.textContent = 'Status Backup: ON';
+                statusBadge.classList.remove('off-pill');
+                statusDesc.innerHTML = '<b>ON:</b> WhatsApp Status updates from every contact are backed up to Telegram &amp; Message History.';
+            } else {
+                statusBadge.textContent = 'Status Backup: OFF';
+                statusBadge.classList.add('off-pill');
+                statusDesc.innerHTML = '<b>OFF:</b> WhatsApp Status updates are skipped completely (0 bytes used).';
+            }
+
+            const mediaBadge = document.getElementById('media-toggle-badge');
+            const mediaDesc = document.getElementById('media-toggle-desc');
+            if (mediaOn) {
+                mediaBadge.textContent = 'Media Backup: ON';
+                mediaBadge.classList.remove('off-pill');
+                mediaDesc.innerHTML = '<b>ON:</b> Photos, videos, audio &amp; documents are downloaded and sent to Telegram.';
+            } else {
+                mediaBadge.textContent = 'Media Backup: OFF (Bandwidth Saver)';
+                mediaBadge.classList.add('off-pill');
+                mediaDesc.innerHTML = '<b>OFF:</b> Media files are skipped (0 bytes downloaded); Telegram receives a text notice + any caption.';
+            }
+
+            // Update KPI cards
+            document.getElementById('kpi-status-state').textContent = statusOn ? 'ON' : 'OFF';
+            document.getElementById('kpi-status-state').style.color = statusOn ? 'var(--accent-emerald-bright)' : 'var(--accent-gold-bright)';
+
+            document.getElementById('kpi-media-state').textContent = mediaOn ? 'ON' : 'OFF (0 B)';
+            document.getElementById('kpi-media-state').style.color = mediaOn ? 'var(--accent-emerald-bright)' : 'var(--accent-gold-bright)';
+
+            const bwProfile = document.getElementById('kpi-bw-profile');
+            const bwSub = document.getElementById('kpi-bw-sub');
+            if (!statusOn && !mediaOn) {
+                bwProfile.textContent = 'Ultra-Light';
+                bwProfile.style.color = 'var(--accent-emerald-bright)';
+                bwSub.textContent = 'Max Render bandwidth savings';
+            } else if (statusOn && mediaOn) {
+                bwProfile.textContent = 'Full Mirror';
+                bwProfile.style.color = 'var(--accent-gold-bright)';
+                bwSub.textContent = 'Highest bandwidth usage';
+            } else {
+                bwProfile.textContent = 'Balanced';
+                bwProfile.style.color = '#7dd3fc';
+                bwSub.textContent = mediaOn ? 'Chats + Media (No Status)' : 'Text + Status (No Media)';
+            }
+
+            renderTelegramPreview();
+            updateDirtyState();
+            if (fromUser) {
+                document.getElementById('status-msg').style.display = 'none';
+            }
+        };
+
+        window.applyPreset = (preset) => {
+            const st = document.getElementById('backup-status-toggle');
+            const md = document.getElementById('backup-media-toggle');
+            if (preset === 'saver') {
+                st.checked = false;
+                md.checked = false;
+                showToast('⚡ Render Saver preset applied — click Save to persist.');
+            } else if (preset === 'standard') {
+                st.checked = false;
+                md.checked = true;
+                showToast('⚖️ Standard Chat Mirror preset applied — click Save to persist.');
+            } else if (preset === 'full') {
+                st.checked = true;
+                md.checked = true;
+                showToast('🌐 Full Archive preset applied — click Save to persist.');
+            }
+            window.updateToggleLabels(true);
+        };
+
+        window.copyStartCmd = async () => {
+            try {
+                await navigator.clipboard.writeText('/start');
+                showToast('📋 Copied /start command!');
+            } catch (e) {}
+        };
+
+        window.copyChatId = async () => {
+            const val = document.getElementById('tg-chatid').value.trim();
+            if (!val) return showToast('⚠️ Chat ID field is empty.', true);
+            try {
+                await navigator.clipboard.writeText(val);
+                showToast('📋 Chat ID copied!');
+            } catch (e) {}
+        };
+
+        window.clearChatId = () => {
+            document.getElementById('tg-chatid').value = '';
+            window.onSettingsChanged();
+        };
+
         async function loadSettings() {
             const userId = getUserId();
             try {
-                const res = await fetch(`/api/telegram-settings?userId=${encodeURIComponent(userId)}`);
-                const data = await res.json();
-                document.getElementById('tg-chatid').value = data.chatId || '';
+                const [tgRes, statusRes] = await Promise.all([
+                    fetch(`/api/telegram-settings?userId=${encodeURIComponent(userId)}`),
+                    fetch(`/api/status?userId=${encodeURIComponent(userId)}`)
+                ]);
+                const data = await tgRes.json();
+                const statusData = await statusRes.json();
+
+                const chatId = data.chatId || '';
+                const backupStatus = Boolean(data.backupStatus);
+                const backupMedia = data.backupMedia !== false;
+
+                document.getElementById('tg-chatid').value = chatId;
+                document.getElementById('backup-status-toggle').checked = backupStatus;
+                document.getElementById('backup-media-toggle').checked = backupMedia;
+
+                savedSnapshot = { chatId, backupStatus, backupMedia };
+                validateChatIdUi(chatId);
+
+                const waChip = document.getElementById('wa-conn-chip');
+                if (waChip) {
+                    waChip.textContent = statusData.status === 'connected' ? 'Connected' : (statusData.status || 'Disconnected');
+                    waChip.style.color = statusData.status === 'connected' ? 'var(--accent-emerald-bright)' : 'var(--accent-gold-bright)';
+                }
+
+                window.updateToggleLabels(false);
             } catch (err) {
                 console.error('Failed to load settings:', err);
+                showToast('❌ Failed to load backup settings.', true);
             }
         }
 
         async function saveTelegramSettings() {
             const userId = getUserId();
             const chatId = document.getElementById('tg-chatid').value.trim();
+            const backupStatus = document.getElementById('backup-status-toggle').checked;
+            const backupMedia = document.getElementById('backup-media-toggle').checked;
             const statusMsg = document.getElementById('status-msg');
             const saveBtn = document.getElementById('save-btn');
 
-            if (!chatId) {
-                statusMsg.className = 'error';
-                statusMsg.innerHTML = '⚠️ Please enter a valid Telegram Chat ID before saving!';
+            if (chatId && !/^-?\d{5,15}$/.test(chatId)) {
+                showToast('⚠️ Please enter a valid numeric Telegram Chat ID.', true);
                 return;
             }
 
@@ -268,27 +1881,45 @@
             await syncUserEmail(userId, currentUserEmail);
 
             try {
-                await fetch('/api/telegram-settings', {
+                const res = await fetch('/api/telegram-settings', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, chatId })
+                    body: JSON.stringify({
+                        userId,
+                        chatId,
+                        backupStatus,
+                        backupMedia
+                    })
                 });
+                if (!res.ok) throw new Error('Save failed');
 
-                setTimeout(() => {
-                    statusMsg.className = 'success';
-                    statusMsg.innerHTML = `✅ <strong>Chat ID Saved Successfully!</strong> Your Telegram backup is now active.`;
-                    saveBtn.innerHTML = `Save Configuration`;
-                    saveBtn.disabled = false;
-                }, 300);
+                savedSnapshot = { chatId, backupStatus, backupMedia };
+                updateDirtyState();
+
+                statusMsg.className = 'success';
+                statusMsg.style.display = 'flex';
+                statusMsg.innerHTML = `✅ <strong>Saved!</strong> Status Backup: <b>${backupStatus ? 'ON' : 'OFF'}</b> &bull; Media Backup: <b>${backupMedia ? 'ON' : 'OFF'}</b>.`;
+                showToast('✅ Telegram backup configuration saved!');
             } catch (err) {
                 statusMsg.className = 'error';
-                statusMsg.innerHTML = '❌ Failed to save Chat ID to server.';
-                saveBtn.innerHTML = `Save Configuration`;
+                statusMsg.style.display = 'flex';
+                statusMsg.innerHTML = '❌ Failed to save configuration to server.';
+                showToast('❌ Save failed: ' + err.message, true);
+            } finally {
+                saveBtn.innerHTML = `💾 Save Configuration`;
                 saveBtn.disabled = false;
             }
         }
 
         document.getElementById('save-btn').addEventListener('click', saveTelegramSettings);
+
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                saveTelegramSettings();
+            }
+        });
+
         window.onload = loadSettings;
     </script>
 </body>

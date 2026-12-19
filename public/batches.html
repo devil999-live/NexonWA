@@ -2,211 +2,1782 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEXON // Custom Message Batches</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NEXON // Contact Groups &amp; Custom Batches</title>
     <style>
+        /* =========================================================================
+           1. LIQUID GLASS DESIGN TOKENS & SYSTEM VARIABLES
+           ========================================================================= */
         :root {
-            --bg-obsidian: #06080e;
-            --bg-card: rgba(15, 21, 36, 0.9);
-            --border-subtle: rgba(148, 163, 184, 0.14);
-            --border-indigo: rgba(99, 102, 241, 0.48);
+            --bg-void: #03060d;
+            --bg-deep: #070d1e;
+            --glass-base: rgba(15, 23, 44, 0.48);
+            --glass-elevated: rgba(22, 33, 62, 0.62);
+            --glass-input: rgba(5, 9, 20, 0.68);
+            --glass-border: rgba(255, 255, 255, 0.14);
+            --glass-border-strong: rgba(255, 255, 255, 0.26);
+            --glass-specular: rgba(255, 255, 255, 0.36);
+            --glass-inner-bottom: rgba(255, 255, 255, 0.06);
+
             --accent-indigo: #6366f1;
-            --accent-indigo-bright: #818cf8;
+            --accent-indigo-bright: #93c5fd;
+            --accent-cyan: #38bdf8;
             --accent-emerald: #10b981;
             --accent-emerald-bright: #34d399;
+            --accent-gold: #f59e0b;
+            --accent-gold-bright: #fbbf24;
             --accent-crimson: #ef4444;
+            --accent-crimson-bright: #fb7185;
+            --accent-violet: #a855f7;
+
+            --wa-bg: #0b141a;
+            --wa-out: #005c4b;
+            --wa-text: #e9edef;
+
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --shadow-deck: 0 24px 60px rgba(0, 0, 0, 0.78);
-            --shadow-indigo: 0 0 28px rgba(99, 102, 241, 0.25);
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --shadow-glass:
+                0 28px 72px rgba(0, 0, 0, 0.68),
+                0 0 36px rgba(99, 102, 241, 0.14),
+                inset 0 1px 0 var(--glass-specular),
+                inset 0 -1px 0 var(--glass-inner-bottom);
+            --shadow-glass-hover:
+                0 32px 84px rgba(2, 8, 22, 0.8),
+                0 0 40px rgba(56, 189, 248, 0.22),
+                inset 0 1px 0 rgba(255, 255, 255, 0.44);
+            --shadow-dock:
+                0 24px 66px rgba(0, 0, 0, 0.82),
+                0 0 34px rgba(56, 189, 248, 0.18),
+                inset 0 1px 0 rgba(255, 255, 255, 0.34);
+
+            --radius-panel: 30px;
+            --radius-card: 22px;
+            --radius-input: 14px;
+            --radius-pill: 999px;
+
             --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+            --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        /* =========================================================================
+           2. RESET & BASE CANVAS
+           ========================================================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            -webkit-text-size-adjust: 100%;
+        }
 
         body {
-            background-color: var(--bg-obsidian);
-            background-image:
-                radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.18), transparent 42%),
-                radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.12), transparent 42%),
-                linear-gradient(180deg, #06080e 0%, #090d18 60%, #06080e 100%);
+            background-color: var(--bg-void);
             color: var(--text-primary);
-            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
             min-height: 100vh;
-            padding: 32px 24px 60px;
+            padding: 26px 20px 128px;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Ambient Liquid Aurora Backdrop */
+        .ambient-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 14% 10%, rgba(99, 102, 241, 0.30), transparent 44%),
+                radial-gradient(circle at 86% 16%, rgba(16, 185, 129, 0.22), transparent 42%),
+                radial-gradient(circle at 52% 92%, rgba(168, 85, 247, 0.18), transparent 48%),
+                linear-gradient(165deg, #03060d 0%, #081024 52%, #040710 100%);
+        }
+
+        #aurora-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.48;
+        }
+
+        .ambient-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+            background-size: 46px 46px;
+            mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 50%, transparent 100%);
+        }
+
+        .liquid-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(92px);
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.5;
+            animation: driftOrb 18s ease-in-out infinite alternate;
+        }
+
+        .orb-1 {
+            width: 380px;
+            height: 380px;
+            top: -100px;
+            left: -70px;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.44), rgba(56, 189, 248, 0.14));
+        }
+
+        .orb-2 {
+            width: 340px;
+            height: 340px;
+            top: 22%;
+            right: -90px;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.12));
+            animation-delay: -6s;
+        }
+
+        .orb-3 {
+            width: 320px;
+            height: 320px;
+            bottom: -85px;
+            left: 28%;
+            background: radial-gradient(circle, rgba(168, 85, 247, 0.26), rgba(56, 189, 248, 0.15));
+            animation-delay: -11s;
+        }
+
+        @keyframes driftOrb {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            50% { transform: translate3d(26px, -20px, 0) scale(1.07); }
+            100% { transform: translate3d(-20px, 24px, 0) scale(0.95); }
         }
 
         @keyframes deckSlideUp {
-            from { opacity: 0; transform: translateY(18px); }
+            from { opacity: 0; transform: translateY(20px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
-        .wrapper { max-width: 920px; margin: 0 auto; animation: deckSlideUp 0.6s var(--ease-smooth) both; }
+        @keyframes panelReveal {
+            from { opacity: 0; transform: translateY(10px) scale(0.99); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes modalSpring {
+            from { opacity: 0; transform: scale(0.92) translateY(14px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        @keyframes pulsePing {
+            0% { transform: scale(1); opacity: 0.9; }
+            75% { transform: scale(2.25); opacity: 0; }
+            100% { transform: scale(2.25); opacity: 0; }
+        }
+
+        @keyframes shimmerSweep {
+            0% { transform: translateX(-140%) skewX(-20deg); }
+            100% { transform: translateX(280%) skewX(-20deg); }
+        }
+
+        @keyframes toastSlide {
+            from { opacity: 0; transform: translateX(28px) scale(0.96); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+
+        @keyframes spinLoader {
+            to { transform: rotate(360deg); }
+        }
+
+        /* =========================================================================
+           3. LIQUID GLASS PRIMITIVES
+           ========================================================================= */
+        .liquid-glass {
+            background: linear-gradient(
+                150deg,
+                rgba(255, 255, 255, 0.11) 0%,
+                rgba(16, 25, 48, 0.54) 44%,
+                rgba(8, 14, 30, 0.70) 100%
+            );
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(28px) saturate(190%);
+            -webkit-backdrop-filter: blur(28px) saturate(190%);
+            box-shadow: var(--shadow-glass);
+            position: relative;
+        }
+
+        .liquid-glass::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: radial-gradient(
+                440px circle at var(--mx, 50%) var(--my, 0%),
+                rgba(255, 255, 255, 0.12),
+                transparent 60%
+            );
+            opacity: 0;
+            transition: opacity 0.35s ease;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .liquid-glass:hover::after {
+            opacity: 1;
+        }
+
+        /* =========================================================================
+           4. LAYOUT SHELL & TOP BAR
+           ========================================================================= */
+        .wrapper {
+            max-width: 1140px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 2;
+            animation: deckSlideUp 0.65s var(--ease-smooth) both;
+        }
+
+        .top-nav-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
 
         .back-btn {
-            display: inline-flex; align-items: center; gap: 8px;
-            color: var(--accent-indigo-bright); text-decoration: none;
-            font-size: 0.86rem; font-weight: 600; margin-bottom: 18px;
-            padding: 8px 14px; border-radius: 10px;
-            background: rgba(15, 21, 36, 0.75); border: 1px solid var(--border-subtle);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent-indigo-bright);
+            text-decoration: none;
+            font-size: 0.84rem;
+            font-weight: 700;
+            padding: 9px 16px;
+            border-radius: 14px;
+            background: rgba(16, 24, 46, 0.56);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(18px);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 20px rgba(0, 0, 0, 0.35);
             transition: all 0.25s var(--ease-smooth);
         }
+
         .back-btn:hover {
-            color: #fff; border-color: var(--border-indigo);
-            transform: translateX(-3px); box-shadow: var(--shadow-indigo);
+            color: #ffffff;
+            border-color: rgba(147, 197, 253, 0.55);
+            transform: translateX(-3px);
         }
 
-        .panel {
-            background: var(--bg-card); border: 1px solid var(--border-subtle);
-            border-radius: 20px; padding: 34px;
-            box-shadow: var(--shadow-deck), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-            backdrop-filter: blur(16px); position: relative; overflow: hidden;
+        .user-context-pills {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
         }
-        .panel::before {
-            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-emerald));
+
+        .context-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 13px;
+            border-radius: var(--radius-pill);
+            background: rgba(8, 13, 28, 0.64);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(16px);
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .context-pill strong {
+            color: var(--accent-emerald-bright);
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+        }
+
+        /* =========================================================================
+           5. MAIN PANEL & TOP DYNAMIC STATUS NOTCH
+           ========================================================================= */
+        .main-panel {
+            border-radius: var(--radius-panel);
+            padding: 46px 32px 32px;
+            overflow: hidden;
+            margin-bottom: 22px;
+        }
+
+        .main-panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 34%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+            animation: shimmerSweep 9s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .panel-inner {
+            position: relative;
+            z-index: 1;
+        }
+
+        .top-notch-island {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            min-width: 270px;
+            height: 30px;
+            padding: 0 20px;
+            border-bottom-left-radius: 18px;
+            border-bottom-right-radius: 18px;
+            background: rgba(3, 6, 14, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-top: none;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            z-index: 4;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            white-space: nowrap;
+        }
+
+        .notch-dot-wrap {
+            position: relative;
+            width: 8px;
+            height: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .notch-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 10px var(--accent-emerald-bright);
+        }
+
+        .notch-dot::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            animation: pulsePing 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+
+        .notch-dot.dirty {
+            background: var(--accent-gold-bright);
+            box-shadow: 0 0 10px var(--accent-gold-bright);
+        }
+
+        .notch-dot.dirty::after {
+            background: var(--accent-gold-bright);
+        }
+
+        .hero-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 18px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
         }
 
         .eyebrow {
-            font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
-            text-transform: uppercase; color: var(--accent-indigo-bright); margin-bottom: 6px;
-        }
-        h2 {
-            font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em;
-            margin-bottom: 22px; display: flex; justify-content: space-between;
-            align-items: center; flex-wrap: wrap; gap: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            padding: 5px 12px;
+            border-radius: var(--radius-pill);
+            margin-bottom: 10px;
         }
 
-        input[type="text"], textarea {
-            width: 100%; background: rgba(6, 8, 14, 0.92);
-            border: 1px solid var(--border-subtle); padding: 11px 14px;
-            color: var(--text-primary); border-radius: 11px; font-size: 0.88rem; outline: none;
+        h1.page-title {
+            font-size: clamp(1.48rem, 2.8vw, 2.02rem);
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            background: linear-gradient(120deg, #ffffff 10%, #bae6fd 55%, #6ee7b7 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .page-subtitle {
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+            margin-top: 6px;
+            line-height: 1.5;
+        }
+
+        .hero-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        /* =========================================================================
+           6. KPI TELEMETRY STRIP
+           ========================================================================= */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(10, 16, 34, 0.62));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            padding: 15px 17px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 26px rgba(0, 0, 0, 0.34);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.28s var(--ease-spring), border-color 0.25s ease;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 48px;
+            height: 4px;
+            border-bottom-left-radius: 6px;
+            border-bottom-right-radius: 6px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald-bright));
+            opacity: 0.78;
+        }
+
+        .stat-card.warn-card::before {
+            background: linear-gradient(90deg, var(--accent-gold-bright), var(--accent-crimson-bright));
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(147, 197, 253, 0.45);
+        }
+
+        .stat-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1.15;
+        }
+
+        .stat-meta {
+            font-size: 0.72rem;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        /* =========================================================================
+           7. TOOLBAR, FILTERS & ACTION BUTTONS
+           ========================================================================= */
+        .control-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 14px 16px;
+            border-radius: 18px;
+            background: rgba(4, 8, 18, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            margin-bottom: 20px;
+        }
+
+        .toolbar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            flex: 1;
+            min-width: 240px;
+        }
+
+        .toolbar-search {
+            max-width: 280px;
+            padding: 9px 14px !important;
+            font-size: 0.84rem !important;
+        }
+
+        .filter-chips {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .filter-chip {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-muted);
+            padding: 6px 12px;
+            border-radius: var(--radius-pill);
+            font-size: 0.73rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .filter-chip.active,
+        .filter-chip:hover {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.34), rgba(56, 189, 248, 0.22));
+            border-color: rgba(147, 197, 253, 0.5);
+            color: #ffffff;
+        }
+
+        .toolbar-right {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* Inputs & Textareas */
+        input[type="text"],
+        textarea {
+            width: 100%;
+            background: var(--glass-input);
+            border: 1px solid var(--glass-border);
+            padding: 11px 14px;
+            color: var(--text-primary);
+            border-radius: var(--radius-input);
+            font-size: 0.88rem;
+            font-family: inherit;
+            outline: none;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
             transition: border-color 0.25s ease, box-shadow 0.25s ease;
         }
-        input:focus, textarea:focus {
-            border-color: var(--accent-indigo-bright);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+
+        textarea {
+            resize: vertical;
+            line-height: 1.5;
         }
 
-        .btn {
-            background: linear-gradient(135deg, var(--accent-indigo), #4f46e5);
-            color: #fff; border: 1px solid rgba(129, 140, 248, 0.45);
-            padding: 13px 20px; font-weight: 700; border-radius: 12px; cursor: pointer;
-            letter-spacing: 0.04em; width: 100%; margin-top: 16px; font-size: 0.86rem;
-            box-shadow: 0 8px 22px rgba(99, 102, 241, 0.28);
-            transition: all 0.28s var(--ease-smooth);
+        input:focus,
+        textarea:focus {
+            border-color: var(--accent-indigo-bright);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.24);
         }
-        .btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(99, 102, 241, 0.42); }
+
+        /* Buttons */
+        .btn {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.88), rgba(56, 189, 248, 0.58));
+            color: #ffffff;
+            border: 1px solid rgba(147, 197, 253, 0.52);
+            padding: 13px 20px;
+            font-weight: 700;
+            border-radius: 14px;
+            cursor: pointer;
+            letter-spacing: 0.03em;
+            font-size: 0.86rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            backdrop-filter: blur(14px);
+            box-shadow: 0 8px 22px rgba(99, 102, 241, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+            transition: transform 0.26s var(--ease-spring), box-shadow 0.26s ease, opacity 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(99, 102, 241, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(0) scale(0.97);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-full {
+            width: 100%;
+            margin-top: 18px;
+        }
 
         .btn-alt {
-            background: linear-gradient(135deg, var(--accent-emerald), #059669);
-            color: #05110d; border: 1px solid rgba(52, 211, 153, 0.55);
-            padding: 8px 14px; font-size: 0.78rem; font-weight: 700;
-            border-radius: 10px; cursor: pointer; transition: all 0.25s var(--ease-smooth);
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.9), rgba(5, 150, 105, 0.86));
+            color: #04130d;
+            border-color: rgba(110, 231, 183, 0.62);
+            box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.42);
         }
-        .btn-alt:hover { transform: translateY(-1px); }
+
+        .btn-alt:hover:not(:disabled) {
+            box-shadow: 0 12px 28px rgba(16, 185, 129, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(217, 119, 6, 0.16));
+            color: var(--accent-gold-bright);
+            border-color: rgba(251, 191, 36, 0.46);
+            box-shadow: 0 8px 20px rgba(245, 158, 11, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        }
 
         .btn-danger {
-            background: linear-gradient(135deg, var(--accent-crimson), #be123c);
-            color: #fff; border: none; padding: 7px 12px; font-size: 0.75rem;
-            font-weight: 700; border-radius: 8px; cursor: pointer;
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.86), rgba(190, 18, 60, 0.86));
+            color: #ffffff;
+            border-color: rgba(251, 113, 133, 0.5);
+            box-shadow: 0 6px 16px rgba(239, 68, 68, 0.24);
+        }
+
+        .btn-ghost {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+            border-color: rgba(255, 255, 255, 0.16);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        }
+
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn-sm {
+            padding: 8px 13px;
+            font-size: 0.76rem;
+            border-radius: 11px;
+        }
+
+        .btn-xs {
+            padding: 6px 10px;
+            font-size: 0.72rem;
+            border-radius: 9px;
+        }
+
+        /* =========================================================================
+           8. NOTCHED BATCH CARDS (SAVED & EDITOR VIEWS)
+           ========================================================================= */
+        #batches-container {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
         }
 
         .batch-card {
-            background: rgba(11, 16, 28, 0.9); border: 1px solid var(--border-subtle);
-            padding: 20px; border-radius: 16px; margin-bottom: 16px;
-            transition: border-color 0.25s ease;
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(8, 14, 28, 0.70));
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: var(--radius-card);
+            padding: 24px 22px 20px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 32px rgba(0, 0, 0, 0.42);
+            position: relative;
+            overflow: hidden;
+            transition: border-color 0.25s ease, transform 0.25s var(--ease-smooth);
+            animation: panelReveal 0.3s var(--ease-smooth) both;
         }
-        .batch-card:hover { border-color: var(--border-indigo); }
 
-        .batch-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; }
+        .batch-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 72px;
+            height: 5px;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+            background: linear-gradient(90deg, rgba(147, 197, 253, 0.76), rgba(52, 211, 153, 0.78));
+            opacity: 0.78;
+        }
+
+        .batch-card.editing-card {
+            border-color: rgba(147, 197, 253, 0.44);
+        }
+
+        .batch-card.editing-card::before {
+            width: 110px;
+            background: linear-gradient(90deg, var(--accent-gold-bright), var(--accent-indigo-bright));
+            opacity: 1;
+        }
+
+        .batch-card:hover {
+            border-color: rgba(147, 197, 253, 0.48);
+        }
+
+        .batch-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .batch-title-cluster {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            flex: 1;
+            min-width: 220px;
+        }
+
+        .priority-badge {
+            padding: 4px 10px;
+            border-radius: var(--radius-pill);
+            font-size: 0.7rem;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            background: rgba(99, 102, 241, 0.22);
+            border: 1px solid rgba(147, 197, 253, 0.45);
+            color: var(--accent-indigo-bright);
+            white-space: nowrap;
+        }
+
+        .count-badge-pill {
+            padding: 4px 10px;
+            border-radius: var(--radius-pill);
+            font-size: 0.72rem;
+            font-weight: 700;
+            background: rgba(16, 185, 129, 0.16);
+            border: 1px solid rgba(52, 211, 153, 0.4);
+            color: var(--accent-emerald-bright);
+            white-space: nowrap;
+        }
+
+        .conflict-badge-pill {
+            padding: 4px 10px;
+            border-radius: var(--radius-pill);
+            font-size: 0.72rem;
+            font-weight: 700;
+            background: rgba(245, 158, 11, 0.18);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            color: var(--accent-gold-bright);
+            white-space: nowrap;
+        }
+
+        .batch-actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .saved-members-strip {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .member-chip {
+            padding: 4px 10px;
+            border-radius: var(--radius-pill);
+            font-size: 0.73rem;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-secondary);
+        }
+
+        .member-chip.conflict {
+            background: rgba(245, 158, 11, 0.16);
+            border-color: rgba(251, 191, 36, 0.42);
+            color: var(--accent-gold-bright);
+        }
+
+        .saved-reply-preview {
+            padding: 13px 15px;
+            border-radius: 14px;
+            background: rgba(0, 92, 75, 0.22);
+            border: 1px solid rgba(52, 211, 153, 0.25);
+            color: var(--wa-text);
+            font-size: 0.85rem;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        /* Batch Editor Two-Column Body */
+        .editor-grid {
+            display: grid;
+            grid-template-columns: 1.15fr 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+
+        label.field-label {
+            display: block;
+            font-size: 0.71rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 7px;
+        }
+
+        .selected-pills-bar {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+            max-height: 76px;
+            overflow-y: auto;
+        }
+
+        .selected-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: var(--radius-pill);
+            background: rgba(16, 185, 129, 0.16);
+            border: 1px solid rgba(52, 211, 153, 0.4);
+            color: var(--accent-emerald-bright);
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+
+        .selected-pill.conflict {
+            background: rgba(245, 158, 11, 0.18);
+            border-color: rgba(251, 191, 36, 0.45);
+            color: var(--accent-gold-bright);
+        }
+
+        .selected-pill button {
+            background: none;
+            border: none;
+            color: #fda4af;
+            cursor: pointer;
+            font-weight: 800;
+            font-size: 0.76rem;
+            line-height: 1;
+        }
+
+        .picker-mini-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 7px;
+        }
+
+        .picker-mini-bar label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
 
         .contact-list-box {
-            max-height: 165px; overflow-y: auto; border: 1px solid var(--border-subtle);
-            border-radius: 10px; background: rgba(6, 8, 14, 0.92); padding: 6px; margin-top: 6px;
+            max-height: 190px;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 14px;
+            background: rgba(4, 8, 18, 0.72);
+            padding: 6px;
         }
-        .contact-item {
-            padding: 6px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-            font-size: 0.82rem; display: flex; align-items: center; gap: 10px;
-        }
-        .contact-item:hover { background: rgba(99, 102, 241, 0.1); }
 
-        @media (max-width: 640px), (pointer: coarse) {
+        .contact-item {
+            padding: 7px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            border-radius: 9px;
+            cursor: pointer;
+            transition: background 0.18s ease;
+        }
+
+        .contact-item:last-child {
+            border-bottom: none;
+        }
+
+        .contact-item:hover {
+            background: rgba(99, 102, 241, 0.14);
+        }
+
+        .contact-item input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--accent-indigo);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .other-batch-tag {
+            font-size: 0.66rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.16);
+            color: var(--accent-gold-bright);
+            border: 1px solid rgba(251, 191, 36, 0.36);
+            white-space: nowrap;
+        }
+
+        /* Formatting Toolbar & Mini WA Bubble Preview */
+        .fmt-bar {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            padding: 7px 9px;
+            border-radius: 14px 14px 0 0;
+            background: rgba(4, 8, 18, 0.78);
+            border: 1px solid var(--glass-border);
+            border-bottom: none;
+        }
+
+        .fmt-btn {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-secondary);
+            padding: 4px 9px;
+            border-radius: 8px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .fmt-btn:hover {
+            background: rgba(99, 102, 241, 0.3);
+            color: #ffffff;
+        }
+
+        .batch-textarea {
+            border-radius: 0 0 14px 14px !important;
+            min-height: 120px;
+        }
+
+        .wa-mini-preview {
+            margin-top: 10px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: var(--wa-bg);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .wa-mini-label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.09em;
+            color: var(--text-muted);
+            margin-bottom: 7px;
+            font-weight: 700;
+        }
+
+        .wa-mini-bubble {
+            display: inline-block;
+            max-width: 100%;
+            background: var(--wa-out);
+            color: var(--wa-text);
+            padding: 8px 12px;
+            border-radius: 11px;
+            border-top-right-radius: 3px;
+            font-size: 0.81rem;
+            line-height: 1.45;
+            word-break: break-word;
+        }
+
+        .wa-mini-bubble code {
+            font-family: monospace;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 1px 4px;
+            border-radius: 4px;
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 42px 20px;
+            border-radius: 22px;
+            background: rgba(4, 8, 18, 0.56);
+            border: 1px dashed rgba(147, 197, 253, 0.3);
+        }
+
+        .empty-state h3 {
+            font-size: 1.05rem;
+            margin-bottom: 6px;
+            color: var(--text-primary);
+        }
+
+        .empty-state p {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+        }
+
+        /* =========================================================================
+           9. LIQUID GLASS MODALS (TEMPLATES & COVERAGE INSPECTOR)
+           ========================================================================= */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(3, 6, 14, 0.74);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .modal-content {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(14, 21, 42, 0.88));
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            width: 100%;
+            max-width: 720px;
+            border-radius: 26px;
+            padding: 26px;
+            box-shadow: var(--shadow-glass-hover);
+            backdrop-filter: blur(28px) saturate(185%);
+            max-height: 84vh;
+            display: flex;
+            flex-direction: column;
+            animation: modalSpring 0.35s var(--ease-spring) both;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            padding-bottom: 12px;
+        }
+
+        .modal-header h3 {
+            color: #bae6fd;
+            font-size: 1.1rem;
+        }
+
+        .close-btn {
+            background: rgba(239, 68, 68, 0.18);
+            border: 1px solid rgba(248, 113, 113, 0.4);
+            color: #fda4af;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .template-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            overflow-y: auto;
+        }
+
+        .template-card {
+            background: rgba(4, 8, 18, 0.68);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .template-card h4 {
+            font-size: 0.9rem;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .template-card p {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            white-space: pre-line;
+            line-height: 1.45;
+        }
+
+        .inspector-list {
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .inspector-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 10px 13px;
+            border-radius: 12px;
+            background: rgba(4, 8, 18, 0.68);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            font-size: 0.8rem;
+        }
+
+        /* =========================================================================
+           10. FLOATING 7-ITEM LIQUID GLASS NOTCH DOCK
+           ========================================================================= */
+        .notch-dock-wrapper {
+            position: fixed;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 60;
+            width: min(740px, calc(100vw - 20px));
+        }
+
+        .notch-dock {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            padding: 14px 8px 9px;
+            border-radius: 26px;
+            background: linear-gradient(
+                160deg,
+                rgba(255, 255, 255, 0.13) 0%,
+                rgba(13, 21, 42, 0.74) 50%,
+                rgba(6, 11, 25, 0.88) 100%
+            );
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(30px) saturate(200%);
+            -webkit-backdrop-filter: blur(30px) saturate(200%);
+            box-shadow: var(--shadow-dock);
+        }
+
+        .notch-dock::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 96px;
+            height: 6px;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+            background: linear-gradient(90deg, var(--accent-indigo-bright), var(--accent-emerald-bright));
+            box-shadow: 0 2px 12px rgba(56, 189, 248, 0.5);
+            opacity: 0.9;
+        }
+
+        .dock-link {
+            text-decoration: none;
+            border: 1px solid transparent;
+            border-radius: 16px;
+            padding: 8px 4px;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: transform 0.26s var(--ease-spring), background 0.24s ease, border-color 0.24s ease, color 0.24s ease;
+            position: relative;
+        }
+
+        .dock-link:hover {
+            color: #ffffff;
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .dock-link.active {
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(16, 185, 129, 0.24));
+            border-color: rgba(147, 197, 253, 0.5);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transform: translateY(-2px);
+        }
+
+        .dock-link.active::after {
+            content: '';
+            position: absolute;
+            bottom: 3px;
+            width: 18px;
+            height: 3px;
+            border-radius: 999px;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 8px var(--accent-emerald-bright);
+        }
+
+        .dock-icon {
+            font-size: 1.02rem;
+            line-height: 1;
+        }
+
+        .dock-label {
+            font-size: 0.62rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        /* =========================================================================
+           11. TOASTS & SPINNER
+           ========================================================================= */
+        .toast-stack {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1500;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 350px;
+        }
+
+        .toast-item {
+            background: rgba(13, 21, 42, 0.86);
+            backdrop-filter: blur(22px) saturate(185%);
+            -webkit-backdrop-filter: blur(22px) saturate(185%);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-left: 4px solid var(--accent-emerald-bright);
+            color: var(--text-primary);
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 0.8rem;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            animation: toastSlide 0.28s var(--ease-smooth) both;
+        }
+
+        .toast-item.error {
+            border-left-color: var(--accent-crimson-bright);
+        }
+
+        .spinner {
+            width: 14px;
+            height: 14px;
+            border: 2px solid currentColor;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spinLoader 0.75s linear infinite;
+            display: inline-block;
+        }
+
+        /* =========================================================================
+           12. RESPONSIVE BREAKPOINTS
+           ========================================================================= */
+        @media (max-width: 960px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .editor-grid {
+                grid-template-columns: 1fr;
+            }
+            .template-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 680px) {
             body {
-                padding: 16px 12px 44px;
-                -webkit-tap-highlight-color: transparent;
+                padding: 16px 12px 114px;
             }
-            .wrapper {
-                width: 100%;
+            .main-panel {
+                padding: 44px 16px 22px;
+                border-radius: 24px;
             }
-            .panel {
-                padding: 20px 16px;
-                border-radius: 16px;
+            .toolbar-search {
+                max-width: 100%;
             }
-            h2 {
-                font-size: 1.3rem;
+            .dock-label {
+                display: none;
             }
-            .batch-header {
-                flex-wrap: wrap;
+            .dock-icon {
+                font-size: 1.15rem;
             }
-            button, a.btn, a.back-btn, a.back-link, input, select, textarea {
+            button, a.btn, input, textarea {
                 min-height: 44px;
             }
         }
     </style>
 </head>
 <body>
+    <!-- Ambient Liquid Glass Backdrop -->
+    <div class="ambient-canvas"></div>
+    <canvas id="aurora-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-grid"></div>
+    <div class="liquid-orb orb-1"></div>
+    <div class="liquid-orb orb-2"></div>
+    <div class="liquid-orb orb-3"></div>
+
+    <!-- Floating Toast Stack -->
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
     <div class="wrapper">
-        <a href="dashboard.html" id="back-dashboard" class="back-btn">← Back to Hub</a>
-        <div class="panel">
-            <div class="eyebrow">Targeted Group Replies</div>
-            <h2>
-                <span>Custom Message Batches</span>
-                <button type="button" class="btn-alt" onclick="addNewBatch()">+ Create New Batch</button>
-            </h2>
-            <div id="batches-container"></div>
-            <button type="button" class="btn" onclick="saveAllBatches()">Save & Deploy All Batches</button>
+        <div class="top-nav-row">
+            <a href="dashboard.html" id="back-dashboard" class="back-btn">&larr; Back to Hub</a>
+            <div class="user-context-pills">
+                <span class="context-pill">🔐 Vault: <strong id="vault-uid-chip">Loading...</strong></span>
+                <span class="context-pill">🤖 Auto-Reply: <strong id="bot-state-chip">Checking...</strong></span>
+            </div>
+        </div>
+
+        <section class="main-panel liquid-glass" id="main-panel">
+            <!-- Top Dynamic Status Notch -->
+            <div class="top-notch-island">
+                <span class="notch-dot-wrap"><span class="notch-dot" id="notch-dot"></span></span>
+                <span id="notch-status-text">Contact Groups &bull; 0 Active</span>
+            </div>
+
+            <div class="panel-inner">
+                <div class="hero-header">
+                    <div>
+                        <div class="eyebrow">👥 Module 04 &bull; Targeted Group Replies</div>
+                        <h1 class="page-title">Contact Groups &amp; Custom Batches</h1>
+                        <p class="subtitle">Assign saved VCF contacts to dedicated reply groups. Top-to-bottom order sets priority when a contact appears in multiple groups (15-min anti-spam cooldown).</p>
+                    </div>
+                    <div class="hero-actions">
+                        <button type="button" class="btn btn-alt btn-sm" onclick="addNewBatch()">➕ New Batch</button>
+                        <button type="button" class="btn btn-warning btn-sm" onclick="openTemplatesModal()">✨ Templates</button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="openCoverageModal()">🔍 Coverage</button>
+                    </div>
+                </div>
+
+                <!-- KPI Telemetry Ribbon -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Active Batches</div>
+                        <div class="stat-value" id="kpi-batches">0</div>
+                        <div class="stat-meta">Ordered by priority (#1 first)</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Covered Contacts</div>
+                        <div class="stat-value" id="kpi-covered">0</div>
+                        <div class="stat-meta" id="kpi-coverage-pct">0% of your VCF vault</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Unassigned VCF</div>
+                        <div class="stat-value" id="kpi-unassigned">0</div>
+                        <div class="stat-meta">No custom group reply</div>
+                    </div>
+                    <div class="stat-card warn-card">
+                        <div class="stat-label">Overlap Conflicts</div>
+                        <div class="stat-value" id="kpi-conflicts">0</div>
+                        <div class="stat-meta">Contacts in 2+ batches</div>
+                    </div>
+                </div>
+
+                <!-- Search, Filter & Backup Toolbar -->
+                <div class="control-toolbar">
+                    <div class="toolbar-left">
+                        <input type="text" id="global-batch-search" class="toolbar-search" placeholder="Filter batches, replies, or members..." oninput="renderBatches()">
+                        <div class="filter-chips">
+                            <button type="button" class="filter-chip active" onclick="setBatchFilter('all', this)">All</button>
+                            <button type="button" class="filter-chip" onclick="setBatchFilter('saved', this)">Saved</button>
+                            <button type="button" class="filter-chip" onclick="setBatchFilter('editing', this)">Editing</button>
+                            <button type="button" class="filter-chip" onclick="setBatchFilter('conflicts', this)">Conflicts</button>
+                        </div>
+                    </div>
+                    <div class="toolbar-right">
+                        <button type="button" class="btn btn-ghost btn-xs" onclick="exportBatchesJson()">⬇️ Export JSON</button>
+                        <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('import-json-input').click()">⬆️ Import JSON</button>
+                        <input type="file" id="import-json-input" accept=".json,application/json" style="display:none;" onchange="importBatchesJson(this)">
+                    </div>
+                </div>
+
+                <!-- Dynamic Batches Container -->
+                <div id="batches-container"></div>
+
+                <!-- Global Save & Deploy Button -->
+                <button type="button" class="btn btn-full" id="deploy-all-btn" onclick="saveAllBatches()">
+                    🚀 Save &amp; Deploy All Batches to MongoDB
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <!-- =========================================================================
+         TEMPLATES MODAL
+         ========================================================================= -->
+    <div id="templatesModal" class="modal" onclick="closeTemplatesModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h3>✨ Quick Batch Templates</h3>
+                <button type="button" class="close-btn" onclick="closeTemplatesModal()">✕</button>
+            </div>
+            <div class="template-grid" id="templates-modal-grid"></div>
         </div>
     </div>
 
+    <!-- =========================================================================
+         CONTACT COVERAGE & OVERLAP INSPECTOR MODAL
+         ========================================================================= -->
+    <div id="coverageModal" class="modal" onclick="closeCoverageModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h3>🔍 Contact Coverage &amp; Overlap Inspector</h3>
+                <button type="button" class="close-btn" onclick="closeCoverageModal()">✕</button>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <button type="button" class="filter-chip active" id="cov-tab-conflicts" onclick="renderCoverageTab('conflicts', this)">⚠️ Conflicts</button>
+                <button type="button" class="filter-chip" id="cov-tab-covered" onclick="renderCoverageTab('covered', this)">✅ Assigned</button>
+                <button type="button" class="filter-chip" id="cov-tab-unassigned" onclick="renderCoverageTab('unassigned', this)">📂 Unassigned</button>
+            </div>
+            <div class="inspector-list" id="coverage-inspector-list"></div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         FLOATING 7-ITEM LIQUID GLASS NOTCH DOCK
+         ========================================================================= -->
+    <nav class="notch-dock-wrapper" aria-label="Module Notch Dock">
+        <div class="notch-dock" id="module-notch-dock">
+            <a class="dock-link" data-page="dashboard.html" href="dashboard.html" title="Control Hub">
+                <span class="dock-icon">🏠</span>
+                <span class="dock-label">Hub</span>
+            </a>
+            <a class="dock-link" data-page="vcf.html" href="vcf.html" title="Contacts & VCF">
+                <span class="dock-icon">📂</span>
+                <span class="dock-label">Contacts</span>
+            </a>
+            <a class="dock-link" data-page="fallback.html" href="fallback.html" title="Auto-Reply">
+                <span class="dock-icon">💬</span>
+                <span class="dock-label">Reply</span>
+            </a>
+            <a class="dock-link" data-page="scheduler.html" href="scheduler.html" title="Scheduler">
+                <span class="dock-icon">⏰</span>
+                <span class="dock-label">Schedule</span>
+            </a>
+            <a class="dock-link active" data-page="batches.html" href="batches.html" title="Contact Groups">
+                <span class="dock-icon">👥</span>
+                <span class="dock-label">Groups</span>
+            </a>
+            <a class="dock-link" data-page="telegram.html" href="telegram.html" title="Telegram Backup">
+                <span class="dock-icon">🛡️</span>
+                <span class="dock-label">Backup</span>
+            </a>
+            <a class="dock-link" data-page="analytics.html" href="analytics.html" title="History & Logs">
+                <span class="dock-icon">📊</span>
+                <span class="dock-label">Logs</span>
+            </a>
+        </div>
+    </nav>
+
     <script>
+        /* =========================================================================
+           1. STATE, TEMPLATES & HELPERS
+           ========================================================================= */
         let cachedContacts = [];
         let batchesList = [];
+        let activeBatchFilter = 'all';
+        let batchSearchQueries = {};
+        let hideAssignedFlags = {};
+        let hasUnsavedChanges = false;
+
+        const BATCH_TEMPLATES = [
+            {
+                name: '❤️ Family & Close Ones',
+                message: "Hey! I'm a little busy right now, will call or text you back as soon as I'm free. Take care! 🤍"
+            },
+            {
+                name: '💼 Office & Clients',
+                message: "Hello! Thank you for your message. I am currently in a meeting/task and will respond with an update shortly. 🙏"
+            },
+            {
+                name: '📚 Study & Classmates',
+                message: "Hey! Currently in study mode / class right now. Drop your question or notes here and I'll check during my break! ✨"
+            },
+            {
+                name: '🌟 VIP Priority Circle',
+                message: "Saw your ping! Slightly tied up for a few minutes—if it's urgent, give me a quick ring directly. ⚡"
+            },
+            {
+                name: '🛍️ Orders & Support',
+                message: "Thanks for contacting us! Please share your *Order ID* or query details and our team will assist you right away. ✅"
+            },
+            {
+                name: '🌙 Late Night Friends',
+                message: "Probably asleep or away from the screen right now 😴 Catch up with you first thing tomorrow!"
+            }
+        ];
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function last10(str) {
+            const digits = String(str || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+            return digits.length >= 10 ? digits.slice(-10) : digits;
+        }
 
         function getUserId() {
             const urlParams = new URLSearchParams(window.location.search);
             const userId = urlParams.get('userId') || localStorage.getItem('nexonUserId');
-            if (userId) {
-                document.getElementById('back-dashboard').setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
+            const backEl = document.getElementById('back-dashboard');
+            const uidChip = document.getElementById('vault-uid-chip');
+
+            if (userId && userId !== 'undefined' && userId !== 'null') {
+                localStorage.setItem('nexonUserId', userId);
+                if (backEl) backEl.setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
+                if (uidChip) uidChip.textContent = userId.length > 16 ? userId.slice(0, 14) + '…' : userId;
+
+                document.querySelectorAll('#module-notch-dock .dock-link').forEach(link => {
+                    const base = link.getAttribute('data-page');
+                    link.setAttribute('href', `/${base}?userId=${encodeURIComponent(userId)}`);
+                });
+                return userId;
             }
-            return userId || 'default_user';
+            if (backEl) backEl.setAttribute('href', '/dashboard.html');
+            if (uidChip) uidChip.textContent = 'default_user';
+            return 'default_user';
         }
 
-        async function init() {
-            const userId = getUserId();
-            try {
-                const resC = await fetch(`/api/contacts?userId=${encodeURIComponent(userId)}`);
-                cachedContacts = await resC.json();
-                const resB = await fetch(`/api/batches?userId=${encodeURIComponent(userId)}`);
-                batchesList = await resB.json();
-                renderBatches();
-            } catch (e) { console.error(e); }
+        function showToast(msg, isError = false) {
+            const stack = document.getElementById('toast-stack');
+            if (!stack) return;
+            const toast = document.createElement('div');
+            toast.className = `toast-item${isError ? ' error' : ''}`;
+            toast.textContent = msg;
+            stack.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(20px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3400);
         }
 
-        function addNewBatch() {
-            batchesList.push({ id: 'batch_' + Date.now(), name: 'New Batch', contacts: [], message: 'Hello reply.', isSaved: false });
-            renderBatches();
+        function markDirty(flag = true) {
+            hasUnsavedChanges = flag;
+            const dot = document.getElementById('notch-dot');
+            if (dot) dot.classList.toggle('dirty', flag);
+            updateKpisAndNotch();
         }
 
-        function removeBatch(id) {
-            const userId = getUserId();
-            batchesList = batchesList.filter(b => b.id !== id);
-            fetch('/api/batches', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId, batches: batchesList })
+        function renderWhatsAppMarkdown(rawText) {
+            if (!rawText || !rawText.trim()) {
+                return '<span style="opacity:0.55; font-style:italic;">Type a reply message...</span>';
+            }
+            let html = escapeHtml(rawText);
+            html = html.replace(/```([\s\S]+?)```/g, '<code>$1</code>');
+            html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+            html = html.replace(/\*([^\*\n]+)\*/g, '<strong>$1</strong>');
+            html = html.replace(/_([^_\n]+)_/g, '<em>$1</em>');
+            html = html.replace(/~([^~\n]+)~/g, '<s>$1</s>');
+            html = html.replace(/\n/g, '<br>');
+            return html;
+        }
+
+        function getContactDisplayName(jid) {
+            const l10 = last10(jid);
+            const found = cachedContacts.find(c => c.id === jid || last10(c.id) === l10);
+            return found ? found.name : String(jid || '').split('@')[0];
+        }
+
+        /* =========================================================================
+           2. POINTER SHEEN & AURORA CANVAS
+           ========================================================================= */
+        const mainPanel = document.getElementById('main-panel');
+        if (mainPanel) {
+            mainPanel.addEventListener('pointermove', (e) => {
+                const rect = mainPanel.getBoundingClientRect();
+                mainPanel.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                mainPanel.style.setProperty('--my', `${e.clientY - rect.top}px`);
             });
+        }
+
+        (function initAuroraCanvas() {
+            const canvas = document.getElementById('aurora-canvas');
+            if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            let w = 0, h = 0;
+            const blobs = [
+                { x: 0.18, y: 0.22, r: 240, dx: 0.00024, dy: 0.00018, color: 'rgba(99, 102, 241, 0.22)' },
+                { x: 0.82, y: 0.30, r: 250, dx: -0.0002, dy: 0.00022, color: 'rgba(16, 185, 129, 0.17)' },
+                { x: 0.50, y: 0.82, r: 260, dx: 0.00018, dy: -0.00022, color: 'rgba(168, 85, 247, 0.16)' }
+            ];
+
+            function resize() {
+                w = canvas.width = window.innerWidth;
+                h = canvas.height = window.innerHeight;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            let t = 0;
+            function frame() {
+                t += 1;
+                ctx.clearRect(0, 0, w, h);
+                for (const b of blobs) {
+                    const cx = (b.x + Math.sin(t * b.dx * 10) * 0.12) * w;
+                    const cy = (b.y + Math.cos(t * b.dy * 10) * 0.12) * h;
+                    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, b.r);
+                    g.addColorStop(0, b.color);
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, b.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+        })();
+
+        /* =========================================================================
+           3. OVERLAP & COVERAGE ANALYZER (MATCHES index.js FIRST-MATCH PRIORITY)
+           ========================================================================= */
+        function computeCoverageStats() {
+            // Map contact last10 -> array of batch objects containing it (in priority order)
+            const membershipMap = new Map();
+            batchesList.forEach((b, idx) => {
+                const members = Array.isArray(b.contacts) ? b.contacts : [];
+                const seenInThisBatch = new Set();
+                members.forEach(cid => {
+                    const key = last10(cid);
+                    if (!key || seenInThisBatch.has(key)) return;
+                    seenInThisBatch.add(key);
+                    if (!membershipMap.has(key)) membershipMap.set(key, []);
+                    membershipMap.get(key).push({ id: b.id, name: b.name || 'Unnamed Batch', priority: idx + 1 });
+                });
+            });
+
+            let covered = 0;
+            let conflicts = 0;
+            const conflictKeys = new Set();
+
+            for (const [key, list] of membershipMap.entries()) {
+                covered++;
+                if (list.length > 1) {
+                    conflicts++;
+                    conflictKeys.add(key);
+                }
+            }
+
+            const vcfKeys = new Set(cachedContacts.map(c => last10(c.id)).filter(Boolean));
+            let vcfCovered = 0;
+            for (const key of vcfKeys) {
+                if (membershipMap.has(key)) vcfCovered++;
+            }
+            const unassigned = Math.max(0, vcfKeys.size - vcfCovered);
+
+            return {
+                membershipMap,
+                coveredCount: covered,
+                vcfTotal: vcfKeys.size,
+                vcfCovered,
+                unassigned,
+                conflicts,
+                conflictKeys
+            };
+        }
+
+        function updateKpisAndNotch() {
+            const stats = computeCoverageStats();
+            const pct = stats.vcfTotal > 0 ? Math.round((stats.vcfCovered / stats.vcfTotal) * 100) : 0;
+
+            document.getElementById('kpi-batches').textContent = batchesList.length;
+            document.getElementById('kpi-covered').textContent = stats.coveredCount;
+            document.getElementById('kpi-coverage-pct').textContent = `${pct}% of ${stats.vcfTotal} VCF contacts`;
+            document.getElementById('kpi-unassigned').textContent = stats.unassigned;
+            document.getElementById('kpi-conflicts').textContent = stats.conflicts;
+
+            const notchText = document.getElementById('notch-status-text');
+            if (notchText) {
+                notchText.textContent = hasUnsavedChanges
+                    ? `Contact Groups • Unsaved Changes`
+                    : `Contact Groups • ${batchesList.length} Active`;
+            }
+        }
+
+        /* =========================================================================
+           4. BATCH CRUD, PRIORITY REORDERING & CLONING
+           ========================================================================= */
+        function addNewBatch(preset = null) {
+            const newBatch = {
+                id: 'batch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                name: preset?.name || `Group ${batchesList.length + 1}`,
+                contacts: [],
+                message: preset?.message || 'Hello! I am currently busy and will reply shortly. ✨',
+                isSaved: false
+            };
+            batchesList.unshift(newBatch);
+            activeBatchFilter = 'all';
+            document.querySelectorAll('.filter-chip').forEach((c, i) => c.classList.toggle('active', i === 0));
+            markDirty(true);
             renderBatches();
+            showToast(`➕ Created "${newBatch.name}" at #1 priority.`);
+        }
+
+        function cloneBatch(id) {
+            const source = batchesList.find(b => b.id === id);
+            if (!source) return;
+            const copy = {
+                id: 'batch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                name: `${source.name} (Copy)`,
+                contacts: [...(source.contacts || [])],
+                message: source.message || '',
+                isSaved: false
+            };
+            const idx = batchesList.findIndex(b => b.id === id);
+            batchesList.splice(idx + 1, 0, copy);
+            markDirty(true);
+            renderBatches();
+            showToast(`📋 Cloned "${source.name}".`);
+        }
+
+        function moveBatch(id, delta) {
+            const idx = batchesList.findIndex(b => b.id === id);
+            const targetIdx = idx + delta;
+            if (idx < 0 || targetIdx < 0 || targetIdx >= batchesList.length) return;
+            const [item] = batchesList.splice(idx, 1);
+            batchesList.splice(targetIdx, 0, item);
+            markDirty(true);
+            renderBatches();
+            showToast(`↕️ Moved "${item.name}" to Priority #${targetIdx + 1}.`);
+        }
+
+        async function removeBatch(id) {
+            const target = batchesList.find(b => b.id === id);
+            if (!confirm(`Delete batch "${target?.name || id}" permanently?`)) return;
+            batchesList = batchesList.filter(b => b.id !== id);
+            renderBatches();
+            await saveAllBatchesToServer();
+            markDirty(false);
+            showToast(`🗑️ Deleted "${target?.name || 'batch'}".`);
         }
 
         function editBatch(id) {
@@ -217,135 +1788,579 @@
             }
         }
 
-        function renderBatches() {
-            const container = document.getElementById('batches-container');
-            if (!batchesList.length) {
-                container.innerHTML = `<p style="color: var(--text-secondary); text-align: center; padding: 24px;">No batches created yet.</p>`;
-                return;
-            }
-            container.innerHTML = '';
-
-            batchesList.forEach(batch => {
-                const card = document.createElement('div');
-                card.className = 'batch-card';
-                if (batch.isSaved) {
-                    card.innerHTML = `
-                        <div class="batch-header">
-                            <h3 style="color: var(--accent-indigo-bright); font-size: 0.98rem;">📂 ${batch.name} (${batch.contacts.length} contacts)</h3>
-                            <div style="display: flex; gap: 8px;">
-                                <button type="button" class="btn-alt" onclick="editBatch('${batch.id}')">Edit</button>
-                                <button type="button" class="btn-danger" onclick="removeBatch('${batch.id}')">Delete</button>
-                            </div>
-                        </div>
-                        <p style="font-size: 0.84rem; color: var(--text-secondary);">Reply: "${batch.message}"</p>
-                    `;
-                } else {
-                    card.innerHTML = `
-                        <div class="batch-header">
-                            <input type="text" value="${batch.name}" onchange="batchesList.find(x=>x.id==='${batch.id}').name=this.value" style="width: 55%;">
-                            <button type="button" class="btn-alt" onclick="saveSingleBatch('${batch.id}')">Save</button>
-                        </div>
-                        <label style="font-size:0.74rem; color:var(--text-secondary); margin-top:8px; display:block; text-transform:uppercase;">Search & Select Contacts for Batch:</label>
-                        <input type="text" id="search_${batch.id}" placeholder="Type name or phone number..." onkeyup="filterBatchContacts('${batch.id}')" style="margin-bottom: 6px;">
-                        <div class="contact-list-box" id="listbox_${batch.id}">
-                            ${renderBatchContactsList(batch)}
-                        </div>
-                        <label style="font-size:0.74rem; color:var(--text-secondary); margin-top:10px; display:block; text-transform:uppercase;">Custom Reply Message:</label>
-                        <textarea rows="2" onchange="batchesList.find(x=>x.id==='${batch.id}').message=this.value">${batch.message}</textarea>
-                    `;
-                }
-                container.appendChild(card);
-            });
-        }
-
-        function renderBatchContactsList(batch, filterQuery = '') {
-            if (!cachedContacts.length) return `<div class="contact-item" style="color: var(--text-secondary);">No contacts available.</div>`;
-            const q = filterQuery.toLowerCase();
-            const filtered = cachedContacts.filter(c => c.name.toLowerCase().includes(q) || c.id.includes(q));
-            if (!filtered.length) return `<div class="contact-item" style="color: var(--text-secondary);">No matching contacts.</div>`;
-
-            let html = '';
-            filtered.forEach(c => {
-                const isChecked = batch.contacts.includes(c.id) ? 'checked' : '';
-                html += `
-                    <div class="contact-item">
-                        <input type="checkbox" class="cb_${batch.id}" data-contact-id="${c.id}" ${isChecked} style="width: auto; cursor: pointer;">
-                        <span style="flex-grow: 1;">${c.name}</span>
-                        <span style="color: var(--accent-indigo-bright); font-size: 0.76rem; font-family: monospace;">${c.id}</span>
-                    </div>
-                `;
-            });
-            return html;
-        }
-
-        function filterBatchContacts(batchId) {
-            const query = document.getElementById(`search_${batchId}`).value;
-            const batch = batchesList.find(x => x.id === batchId);
-            if (!batch) return;
-
-            const checkedBoxes = document.querySelectorAll(`.cb_${batchId}:checked`);
-            checkedBoxes.forEach(cb => {
-                const cid = cb.getAttribute('data-contact-id');
-                if (!batch.contacts.includes(cid)) batch.contacts.push(cid);
-            });
-
-            const allBoxes = document.querySelectorAll(`.cb_${batchId}`);
-            allBoxes.forEach(cb => {
-                const cid = cb.getAttribute('data-contact-id');
-                if (!cb.checked) {
-                    batch.contacts = batch.contacts.filter(id => id !== cid);
-                }
-            });
-
-            document.getElementById(`listbox_${batchId}`).innerHTML = renderBatchContactsList(batch, query);
-        }
-
-        function saveSingleBatch(id) {
+        async function saveSingleBatch(id) {
             const batch = batchesList.find(x => x.id === id);
             if (!batch) return;
-
-            const checkedBoxes = document.querySelectorAll(`.cb_${id}:checked`);
-            checkedBoxes.forEach(cb => {
-                const cid = cb.getAttribute('data-contact-id');
-                if (!batch.contacts.includes(cid)) batch.contacts.push(cid);
-            });
-
-            const allBoxes = document.querySelectorAll(`.cb_${id}`);
-            allBoxes.forEach(cb => {
-                const cid = cb.getAttribute('data-contact-id');
-                if (!cb.checked) {
-                    batch.contacts = batch.contacts.filter(id => id !== cid);
-                }
-            });
-
+            if (!String(batch.name || '').trim()) {
+                return showToast('⚠️ Batch name cannot be empty.', true);
+            }
+            if (!String(batch.message || '').trim()) {
+                return showToast('⚠️ Reply message cannot be empty.', true);
+            }
             batch.isSaved = true;
-            saveAllBatchesToServer();
+            const ok = await saveAllBatchesToServer();
+            if (ok) {
+                markDirty(false);
+                showToast(`✅ Saved "${batch.name}" (${batch.contacts.length} contacts).`);
+            }
             renderBatches();
         }
 
         async function saveAllBatches() {
-            batchesList.forEach(b => {
-                b.isSaved = true;
-                const cbs = document.querySelectorAll(`.cb_${b.id}:checked`);
-                cbs.forEach(cb => {
-                    const cid = cb.getAttribute('data-contact-id');
-                    if (!b.contacts.includes(cid)) b.contacts.push(cid);
-                });
-            });
-            await saveAllBatchesToServer();
-            alert('All batches saved & deployed successfully!');
+            const btn = document.getElementById('deploy-all-btn');
+            batchesList.forEach(b => { b.isSaved = true; });
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Deploying Batches...';
+
+            const ok = await saveAllBatchesToServer();
+            btn.disabled = false;
+            btn.innerHTML = '🚀 Save &amp; Deploy All Batches to MongoDB';
+
+            if (ok) {
+                markDirty(false);
+                showToast(`✅ Deployed ${batchesList.length} batch(es) to MongoDB!`);
+            }
             renderBatches();
         }
 
         async function saveAllBatchesToServer() {
             const userId = getUserId();
             try {
-                await fetch('/api/batches', {
+                const res = await fetch('/api/batches', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ userId, batches: batchesList })
                 });
-            } catch (e) { console.error(e); }
+                if (!res.ok) throw new Error('Server save failed');
+                return true;
+            } catch (e) {
+                console.error(e);
+                showToast('❌ Failed to save batches to server.', true);
+                return false;
+            }
+        }
+
+        /* =========================================================================
+           5. BATCH LIST & EDITOR RENDERING
+           ========================================================================= */
+        function setBatchFilter(filterKey, btnEl) {
+            activeBatchFilter = filterKey;
+            document.querySelectorAll('.control-toolbar .filter-chip').forEach(b => b.classList.remove('active'));
+            if (btnEl) btnEl.classList.add('active');
+            renderBatches();
+        }
+
+        function renderBatchContactsHtml(batch, stats) {
+            if (!cachedContacts.length) {
+                return `<div class="contact-item" style="color:var(--text-muted); cursor:default;">No VCF contacts saved yet. Add contacts in Module 1 first.</div>`;
+            }
+
+            const q = (batchSearchQueries[batch.id] || '').trim().toLowerCase();
+            const hideOthers = Boolean(hideAssignedFlags[batch.id]);
+            const selectedSet = new Set(batch.contacts || []);
+
+            const filtered = cachedContacts.filter(c => {
+                const matchesSearch = !q ||
+                    String(c.name || '').toLowerCase().includes(q) ||
+                    String(c.id || '').toLowerCase().includes(q);
+                if (!matchesSearch) return false;
+                if (hideOthers && !selectedSet.has(c.id)) {
+                    const groups = stats.membershipMap.get(last10(c.id)) || [];
+                    if (groups.some(g => g.id !== batch.id)) return false;
+                }
+                return true;
+            });
+
+            if (!filtered.length) {
+                return `<div class="contact-item" style="color:var(--text-muted); cursor:default;">No matching contacts found.</div>`;
+            }
+
+            return filtered.slice(0, 140).map(c => {
+                const isChecked = selectedSet.has(c.id) ? 'checked' : '';
+                const groups = stats.membershipMap.get(last10(c.id)) || [];
+                const otherGroup = groups.find(g => g.id !== batch.id);
+                const safeBid = escapeHtml(batch.id);
+                const safeCid = escapeHtml(c.id);
+
+                return `
+                    <label class="contact-item">
+                        <input type="checkbox" class="batch-cb" data-batch-id="${safeBid}" data-contact-id="${safeCid}" ${isChecked}>
+                        <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(c.name)}</span>
+                        ${otherGroup ? `<span class="other-batch-tag" title="Also in ${escapeHtml(otherGroup.name)}">in #${otherGroup.priority}</span>` : ''}
+                        <span style="color:var(--accent-indigo-bright); font-size:0.73rem; font-family:monospace;">${safeCid.split('@')[0]}</span>
+                    </label>
+                `;
+            }).join('');
+        }
+
+        function renderBatches() {
+            const container = document.getElementById('batches-container');
+            const stats = computeCoverageStats();
+            updateKpisAndNotch();
+
+            const query = (document.getElementById('global-batch-search')?.value || '').trim().toLowerCase();
+
+            const visibleBatches = batchesList
+                .map((batch, realIndex) => ({ batch, realIndex }))
+                .filter(({ batch }) => {
+                    const hasConflict = (batch.contacts || []).some(cid => stats.conflictKeys.has(last10(cid)));
+                    if (activeBatchFilter === 'saved' && !batch.isSaved) return false;
+                    if (activeBatchFilter === 'editing' && batch.isSaved) return false;
+                    if (activeBatchFilter === 'conflicts' && !hasConflict) return false;
+
+                    if (!query) return true;
+                    const inName = String(batch.name || '').toLowerCase().includes(query);
+                    const inMsg = String(batch.message || '').toLowerCase().includes(query);
+                    const inMembers = (batch.contacts || []).some(cid =>
+                        getContactDisplayName(cid).toLowerCase().includes(query) || String(cid).toLowerCase().includes(query)
+                    );
+                    return inName || inMsg || inMembers;
+                });
+
+            if (!batchesList.length) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <h3>No Contact Groups Created Yet</h3>
+                        <p>Group specific contacts (like Family, Office, or VIPs) so they get their own custom automated replies instead of silence.</p>
+                        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-alt btn-sm" onclick="addNewBatch()">➕ Create First Batch</button>
+                            <button type="button" class="btn btn-warning btn-sm" onclick="openTemplatesModal()">✨ Browse Templates</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            if (!visibleBatches.length) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <h3>No Matching Batches</h3>
+                        <p>Try clearing your search or switching the filter chip back to All.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = visibleBatches.map(({ batch, realIndex }) => {
+                const safeId = escapeHtml(batch.id);
+                const priorityNum = realIndex + 1;
+                const contactsArr = Array.isArray(batch.contacts) ? batch.contacts : [];
+                const conflictCount = contactsArr.filter(cid => stats.conflictKeys.has(last10(cid))).length;
+
+                if (batch.isSaved) {
+                    const memberChips = contactsArr.slice(0, 8).map(cid => {
+                        const isConf = stats.conflictKeys.has(last10(cid));
+                        return `<span class="member-chip${isConf ? ' conflict' : ''}">${escapeHtml(getContactDisplayName(cid))}</span>`;
+                    }).join('') + (contactsArr.length > 8 ? `<span class="member-chip">+${contactsArr.length - 8} more</span>` : '');
+
+                    return `
+                        <article class="batch-card" data-batch-card="${safeId}">
+                            <div class="batch-header">
+                                <div class="batch-title-cluster">
+                                    <span class="priority-badge">#${priorityNum} Priority</span>
+                                    <h3 style="font-size: 1.04rem; color: #bae6fd;">📂 ${escapeHtml(batch.name)}</h3>
+                                    <span class="count-badge-pill">${contactsArr.length} contact(s)</span>
+                                    ${conflictCount > 0 ? `<span class="conflict-badge-pill">⚠️ ${conflictCount} overlap</span>` : ''}
+                                </div>
+                                <div class="batch-actions">
+                                    <button type="button" class="btn btn-ghost btn-xs" data-action="move-up" data-id="${safeId}" ${realIndex === 0 ? 'disabled' : ''} title="Higher Priority">↑</button>
+                                    <button type="button" class="btn btn-ghost btn-xs" data-action="move-down" data-id="${safeId}" ${realIndex === batchesList.length - 1 ? 'disabled' : ''} title="Lower Priority">↓</button>
+                                    <button type="button" class="btn btn-ghost btn-xs" data-action="clone" data-id="${safeId}" title="Duplicate Batch">📋</button>
+                                    <button type="button" class="btn btn-alt btn-xs" data-action="edit" data-id="${safeId}">✏️ Edit</button>
+                                    <button type="button" class="btn btn-danger btn-xs" data-action="delete" data-id="${safeId}">Delete</button>
+                                </div>
+                            </div>
+
+                            ${contactsArr.length ? `<div class="saved-members-strip">${memberChips}</div>` : `<p style="font-size:0.78rem; color:var(--accent-gold-bright); margin-bottom:10px;">⚠️ No contacts assigned yet — click Edit to add contacts.</p>`}
+
+                            <div class="saved-reply-preview">${renderWhatsAppMarkdown(batch.message)}</div>
+                        </article>
+                    `;
+                }
+
+                // EDITING VIEW
+                const selectedPills = contactsArr.map(cid => {
+                    const isConf = stats.conflictKeys.has(last10(cid));
+                    return `
+                        <span class="selected-pill${isConf ? ' conflict' : ''}">
+                            <span>${escapeHtml(getContactDisplayName(cid))}</span>
+                            <button type="button" data-action="unselect-contact" data-id="${safeId}" data-contact-id="${escapeHtml(cid)}">✕</button>
+                        </span>
+                    `;
+                }).join('');
+
+                return `
+                    <article class="batch-card editing-card" data-batch-card="${safeId}">
+                        <div class="batch-header">
+                            <div class="batch-title-cluster">
+                                <span class="priority-badge">#${priorityNum} Priority</span>
+                                <input type="text" value="${escapeHtml(batch.name)}" data-action="edit-name" data-id="${safeId}" placeholder="Batch Name (e.g. Family, Clients)..." style="max-width: 320px;">
+                                <span class="count-badge-pill" id="count_pill_${safeId}">${contactsArr.length} selected</span>
+                            </div>
+                            <div class="batch-actions">
+                                <button type="button" class="btn btn-ghost btn-xs" data-action="move-up" data-id="${safeId}" ${realIndex === 0 ? 'disabled' : ''}>↑</button>
+                                <button type="button" class="btn btn-ghost btn-xs" data-action="move-down" data-id="${safeId}" ${realIndex === batchesList.length - 1 ? 'disabled' : ''}>↓</button>
+                                <button type="button" class="btn btn-alt btn-xs" data-action="save-one" data-id="${safeId}">💾 Save Batch</button>
+                                <button type="button" class="btn btn-danger btn-xs" data-action="delete" data-id="${safeId}">Delete</button>
+                            </div>
+                        </div>
+
+                        <div class="editor-grid">
+                            <!-- Left: Contact Picker -->
+                            <div>
+                                <label class="field-label">Assign Contacts to Group:</label>
+                                <div class="selected-pills-bar" id="pills_${safeId}">${selectedPills}</div>
+
+                                <input type="text" value="${escapeHtml(batchSearchQueries[batch.id] || '')}" data-action="search-contacts" data-id="${safeId}" placeholder="Search name or phone..." style="margin-bottom: 8px;">
+
+                                <div class="picker-mini-bar">
+                                    <label>
+                                        <input type="checkbox" data-action="toggle-hide-assigned" data-id="${safeId}" ${hideAssignedFlags[batch.id] ? 'checked' : ''}>
+                                        <span>Hide contacts in other batches</span>
+                                    </label>
+                                    <div style="display:flex; gap:6px;">
+                                        <button type="button" class="btn btn-ghost btn-xs" data-action="select-visible" data-id="${safeId}">Select Visible</button>
+                                        <button type="button" class="btn btn-ghost btn-xs" data-action="clear-contacts" data-id="${safeId}">Clear</button>
+                                    </div>
+                                </div>
+
+                                <div class="contact-list-box" id="listbox_${safeId}">
+                                    ${renderBatchContactsHtml(batch, stats)}
+                                </div>
+                            </div>
+
+                            <!-- Right: Reply Composer + Live WA Preview -->
+                            <div>
+                                <label class="field-label">Custom Auto-Reply Message:</label>
+                                <div class="fmt-bar">
+                                    <button type="button" class="fmt-btn" data-action="fmt" data-id="${safeId}" data-wrap="*"><b>B</b></button>
+                                    <button type="button" class="fmt-btn" data-action="fmt" data-id="${safeId}" data-wrap="_"><i>I</i></button>
+                                    <button type="button" class="fmt-btn" data-action="fmt" data-id="${safeId}" data-wrap="~"><s>S</s></button>
+                                    <button type="button" class="fmt-btn" data-action="emoji" data-id="${safeId}" data-char="✨">✨</button>
+                                    <button type="button" class="fmt-btn" data-action="emoji" data-id="${safeId}" data-char="🤍">🤍</button>
+                                    <button type="button" class="fmt-btn" data-action="emoji" data-id="${safeId}" data-char="🙏">🙏</button>
+                                    <button type="button" class="fmt-btn" data-action="emoji" data-id="${safeId}" data-char="⚡">⚡</button>
+                                </div>
+                                <textarea id="msg_${safeId}" class="batch-textarea" data-action="edit-message" data-id="${safeId}" placeholder="Type the custom automated reply for this group...">${escapeHtml(batch.message)}</textarea>
+
+                                <div class="wa-mini-preview">
+                                    <div class="wa-mini-label">📱 Live WhatsApp Reply Preview</div>
+                                    <div class="wa-mini-bubble" id="preview_${safeId}">${renderWhatsAppMarkdown(batch.message)}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        /* =========================================================================
+           6. SAFE EVENT DELEGATION FOR BATCH CARDS
+           ========================================================================= */
+        const batchesContainer = document.getElementById('batches-container');
+
+        batchesContainer.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action]');
+            if (!btn) return;
+            const action = btn.getAttribute('data-action');
+            const id = btn.getAttribute('data-id');
+            const batch = batchesList.find(b => b.id === id);
+
+            if (action === 'edit') editBatch(id);
+            else if (action === 'delete') removeBatch(id);
+            else if (action === 'save-one') saveSingleBatch(id);
+            else if (action === 'clone') cloneBatch(id);
+            else if (action === 'move-up') moveBatch(id, -1);
+            else if (action === 'move-down') moveBatch(id, 1);
+            else if (action === 'unselect-contact' && batch) {
+                const cid = btn.getAttribute('data-contact-id');
+                batch.contacts = (batch.contacts || []).filter(c => c !== cid);
+                markDirty(true);
+                renderBatches();
+            } else if (action === 'select-visible' && batch) {
+                const boxes = document.querySelectorAll(`#listbox_${CSS.escape(id)} .batch-cb`);
+                boxes.forEach(cb => {
+                    const cid = cb.getAttribute('data-contact-id');
+                    if (!batch.contacts.includes(cid)) batch.contacts.push(cid);
+                });
+                markDirty(true);
+                renderBatches();
+            } else if (action === 'clear-contacts' && batch) {
+                batch.contacts = [];
+                markDirty(true);
+                renderBatches();
+            } else if (action === 'fmt' && batch) {
+                const wrap = btn.getAttribute('data-wrap');
+                const ta = document.getElementById(`msg_${id}`);
+                if (!ta) return;
+                const s = ta.selectionStart, en = ta.selectionEnd;
+                const sel = ta.value.slice(s, en) || 'text';
+                ta.value = ta.value.slice(0, s) + wrap + sel + wrap + ta.value.slice(en);
+                ta.focus();
+                batch.message = ta.value;
+                document.getElementById(`preview_${id}`).innerHTML = renderWhatsAppMarkdown(batch.message);
+                markDirty(true);
+            } else if (action === 'emoji' && batch) {
+                const ch = btn.getAttribute('data-char');
+                const ta = document.getElementById(`msg_${id}`);
+                if (!ta) return;
+                const s = ta.selectionStart, en = ta.selectionEnd;
+                ta.value = ta.value.slice(0, s) + ch + ta.value.slice(en);
+                ta.focus();
+                batch.message = ta.value;
+                document.getElementById(`preview_${id}`).innerHTML = renderWhatsAppMarkdown(batch.message);
+                markDirty(true);
+            }
+        });
+
+        batchesContainer.addEventListener('input', (e) => {
+            const el = e.target;
+            const action = el.getAttribute('data-action');
+            const id = el.getAttribute('data-id');
+            const batch = batchesList.find(b => b.id === id);
+            if (!batch) return;
+
+            if (action === 'edit-name') {
+                batch.name = el.value;
+                markDirty(true);
+            } else if (action === 'edit-message') {
+                batch.message = el.value;
+                const prev = document.getElementById(`preview_${id}`);
+                if (prev) prev.innerHTML = renderWhatsAppMarkdown(batch.message);
+                markDirty(true);
+            } else if (action === 'search-contacts') {
+                batchSearchQueries[id] = el.value;
+                const stats = computeCoverageStats();
+                const listBox = document.getElementById(`listbox_${id}`);
+                if (listBox) listBox.innerHTML = renderBatchContactsHtml(batch, stats);
+            }
+        });
+
+        batchesContainer.addEventListener('change', (e) => {
+            const el = e.target;
+            if (el.classList.contains('batch-cb')) {
+                const bid = el.getAttribute('data-batch-id');
+                const cid = el.getAttribute('data-contact-id');
+                const batch = batchesList.find(b => b.id === bid);
+                if (!batch) return;
+                if (!Array.isArray(batch.contacts)) batch.contacts = [];
+                if (el.checked) {
+                    if (!batch.contacts.includes(cid)) batch.contacts.push(cid);
+                } else {
+                    batch.contacts = batch.contacts.filter(x => x !== cid);
+                }
+                markDirty(true);
+                // Re-render only pills & KPIs without losing scroll position in contact list
+                const stats = computeCoverageStats();
+                updateKpisAndNotch();
+                const countPill = document.getElementById(`count_pill_${bid}`);
+                if (countPill) countPill.textContent = `${batch.contacts.length} selected`;
+                const pillsBox = document.getElementById(`pills_${bid}`);
+                if (pillsBox) {
+                    pillsBox.innerHTML = batch.contacts.map(c => {
+                        const isConf = stats.conflictKeys.has(last10(c));
+                        return `
+                            <span class="selected-pill${isConf ? ' conflict' : ''}">
+                                <span>${escapeHtml(getContactDisplayName(c))}</span>
+                                <button type="button" data-action="unselect-contact" data-id="${escapeHtml(bid)}" data-contact-id="${escapeHtml(c)}">✕</button>
+                            </span>
+                        `;
+                    }).join('');
+                }
+            } else if (el.getAttribute('data-action') === 'toggle-hide-assigned') {
+                const bid = el.getAttribute('data-id');
+                hideAssignedFlags[bid] = el.checked;
+                const batch = batchesList.find(b => b.id === bid);
+                const listBox = document.getElementById(`listbox_${bid}`);
+                if (batch && listBox) {
+                    listBox.innerHTML = renderBatchContactsHtml(batch, computeCoverageStats());
+                }
+            }
+        });
+
+        /* =========================================================================
+           7. TEMPLATES MODAL, COVERAGE INSPECTOR & JSON EXPORT/IMPORT
+           ========================================================================= */
+        function openTemplatesModal() {
+            const grid = document.getElementById('templates-modal-grid');
+            grid.innerHTML = BATCH_TEMPLATES.map((tpl, idx) => `
+                <div class="template-card">
+                    <div>
+                        <h4>${escapeHtml(tpl.name)}</h4>
+                        <p>${escapeHtml(tpl.message)}</p>
+                    </div>
+                    <button type="button" class="btn btn-alt btn-sm" onclick="useBatchTemplate(${idx})">Use Template</button>
+                </div>
+            `).join('');
+            document.getElementById('templatesModal').style.display = 'flex';
+        }
+
+        function closeTemplatesModal() {
+            document.getElementById('templatesModal').style.display = 'none';
+        }
+
+        function useBatchTemplate(idx) {
+            const tpl = BATCH_TEMPLATES[idx];
+            if (!tpl) return;
+            closeTemplatesModal();
+            addNewBatch(tpl);
+        }
+
+        function openCoverageModal() {
+            document.getElementById('coverageModal').style.display = 'flex';
+            renderCoverageTab('conflicts', document.getElementById('cov-tab-conflicts'));
+        }
+
+        function closeCoverageModal() {
+            document.getElementById('coverageModal').style.display = 'none';
+        }
+
+        function renderCoverageTab(mode, btnEl) {
+            document.querySelectorAll('#coverageModal .filter-chip').forEach(b => b.classList.remove('active'));
+            if (btnEl) btnEl.classList.add('active');
+
+            const listEl = document.getElementById('coverage-inspector-list');
+            const stats = computeCoverageStats();
+
+            if (mode === 'conflicts') {
+                const rows = [];
+                for (const [key, groups] of stats.membershipMap.entries()) {
+                    if (groups.length > 1) {
+                        const contact = cachedContacts.find(c => last10(c.id) === key);
+                        const label = contact ? `${contact.name} (+${key})` : `+${key}`;
+                        rows.push(`
+                            <div class="inspector-row">
+                                <div>
+                                    <strong>${escapeHtml(label)}</strong>
+                                    <div style="font-size:0.72rem; color:var(--accent-gold-bright); margin-top:2px;">
+                                        Winner: <strong>#${groups[0].priority} ${escapeHtml(groups[0].name)}</strong>
+                                    </div>
+                                </div>
+                                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                    ${groups.map(g => `<span class="member-chip conflict">#${g.priority} ${escapeHtml(g.name)}</span>`).join('')}
+                                </div>
+                            </div>
+                        `);
+                    }
+                }
+                listEl.innerHTML = rows.length
+                    ? rows.join('')
+                    : `<div class="inspector-row" style="justify-content:center; color:var(--accent-emerald-bright);">✅ Zero overlap conflicts! Every assigned contact belongs to a single batch.</div>`;
+            } else if (mode === 'covered') {
+                const rows = [];
+                for (const [key, groups] of stats.membershipMap.entries()) {
+                    const contact = cachedContacts.find(c => last10(c.id) === key);
+                    const label = contact ? `${contact.name} (+${key})` : `+${key}`;
+                    rows.push(`
+                        <div class="inspector-row">
+                            <span>${escapeHtml(label)}</span>
+                            <span class="count-badge-pill">#${groups[0].priority} ${escapeHtml(groups[0].name)}</span>
+                        </div>
+                    `);
+                }
+                listEl.innerHTML = rows.length
+                    ? rows.join('')
+                    : `<div class="inspector-row" style="justify-content:center; color:var(--text-muted);">No contacts assigned to any batch yet.</div>`;
+            } else {
+                const unassigned = cachedContacts.filter(c => !stats.membershipMap.has(last10(c.id)));
+                listEl.innerHTML = unassigned.length
+                    ? unassigned.slice(0, 120).map(c => `
+                        <div class="inspector-row">
+                            <span>${escapeHtml(c.name)}</span>
+                            <span style="font-family:monospace; color:var(--text-muted);">${escapeHtml(c.id.split('@')[0])}</span>
+                        </div>
+                    `).join('')
+                    : `<div class="inspector-row" style="justify-content:center; color:var(--accent-emerald-bright);">🎉 All VCF contacts are assigned to a group!</div>`;
+            }
+        }
+
+        function exportBatchesJson() {
+            if (!batchesList.length) return showToast('⚠️ No batches to export.', true);
+            const blob = new Blob([JSON.stringify(batchesList, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `nexon_batches_${Date.now()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast(`⬇️ Exported ${batchesList.length} batch(es) as JSON.`);
+        }
+
+        function importBatchesJson(inputEl) {
+            const file = inputEl.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed)) throw new Error('Invalid JSON array.');
+                    let added = 0;
+                    parsed.forEach(item => {
+                        if (item && typeof item.name === 'string') {
+                            batchesList.push({
+                                id: 'batch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                                name: item.name,
+                                contacts: Array.isArray(item.contacts) ? item.contacts : [],
+                                message: typeof item.message === 'string' ? item.message : '',
+                                isSaved: false
+                            });
+                            added++;
+                        }
+                    });
+                    markDirty(true);
+                    renderBatches();
+                    showToast(`⬆️ Imported ${added} batch(es). Click Save & Deploy to persist.`);
+                } catch (err) {
+                    showToast('❌ Invalid JSON file: ' + err.message, true);
+                } finally {
+                    inputEl.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        /* =========================================================================
+           8. INITIALIZATION & KEYBOARD SHORTCUT
+           ========================================================================= */
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                saveAllBatches();
+            }
+        });
+
+        async function init() {
+            const userId = getUserId();
+            try {
+                const [resC, resB, resStatus] = await Promise.all([
+                    fetch(`/api/contacts?userId=${encodeURIComponent(userId)}`),
+                    fetch(`/api/batches?userId=${encodeURIComponent(userId)}`),
+                    fetch(`/api/status?userId=${encodeURIComponent(userId)}`)
+                ]);
+                cachedContacts = await resC.json();
+                const loadedBatches = await resB.json();
+                const statusData = await resStatus.json();
+
+                batchesList = Array.isArray(loadedBatches) ? loadedBatches.map(b => ({
+                    ...b,
+                    contacts: Array.isArray(b.contacts) ? b.contacts : [],
+                    isSaved: b.isSaved !== false
+                })) : [];
+
+                const botChip = document.getElementById('bot-state-chip');
+                if (botChip) {
+                    botChip.textContent = statusData.enabled ? 'ON' : 'OFF';
+                    botChip.style.color = statusData.enabled ? 'var(--accent-emerald-bright)' : 'var(--accent-crimson-bright)';
+                }
+
+                markDirty(false);
+                renderBatches();
+            } catch (e) {
+                console.error(e);
+                showToast('❌ Failed to load batches from server.', true);
+            }
         }
 
         window.onload = init;

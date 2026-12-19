@@ -1,4 +1,12 @@
-const { makeWASocket, DisconnectReason, downloadContentFromMessage, Browsers, initAuthCreds, BufferJSON } = require('@whiskeysockets/baileys');
+const {
+    makeWASocket,
+    DisconnectReason,
+    downloadContentFromMessage,
+    Browsers,
+    initAuthCreds,
+    BufferJSON,
+    fetchLatestBaileysVersion
+} = require('@whiskeysockets/baileys');
 const { MongoClient } = require('mongodb');
 const qrcode = require('qrcode-terminal');
 const QRCodeLib = require('qrcode');
@@ -29,6 +37,29 @@ const upload = multer({ storage: storage });
 const activeUserSessions = new Map();
 const SESSIONS_DIR = path.join(__dirname, 'sessions');
 if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR);
+
+// Cache latest Baileys WA Web version for 6 hours to prevent handshake timeouts/rate-limits on Render
+let cachedWaVersion = null;
+let cachedWaVersionFetchedAt = 0;
+const WA_VERSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+async function getCachedBaileysVersion() {
+    const now = Date.now();
+    if (cachedWaVersion && (now - cachedWaVersionFetchedAt) < WA_VERSION_CACHE_TTL_MS) {
+        return cachedWaVersion;
+    }
+    try {
+        const latest = await fetchLatestBaileysVersion();
+        if (latest && Array.isArray(latest.version)) {
+            cachedWaVersion = latest.version;
+            cachedWaVersionFetchedAt = now;
+            return cachedWaVersion;
+        }
+    } catch (err) {
+        console.warn('[WA VERSION FETCH WARNING]:', err.message);
+    }
+    return cachedWaVersion || [2, 3000, 1023223821];
+}
 
 // 🔑 MONGODB CONNECTION CONFIG
 const MONGO_URI = process.env.MONGO_URI || "mongodb+srv://aryanraj10701_db_user:aryanrajmongodb@cluster.midwcil.mongodb.net/nexon_wa?retryWrites=true&w=majority";
@@ -77,6 +108,7 @@ async function ensureMongo() {
                 telegramConfigCollection = dbInstance.collection('user_telegram_config');
                 userConfigCollection = dbInstance.collection('user_config');
 
+                await sessionsCollection.createIndex({ userId: 1 }, { unique: true }).catch(() => {});
                 await contactsCollection.createIndex({ userId: 1 }, { unique: true });
                 await batchesCollection.createIndex({ userId: 1 }, { unique: true });
                 await historyCollection.createIndex({ userId: 1 }, { unique: true });
@@ -103,7 +135,7 @@ async function ensureMongo() {
 }
 ensureMongo();
 
-// --- INDIAN TIMEZONE (IST / UTC+5:30) PARSER (SUPPORTS 24H & 12H AM/PM + SECONDS) ---
+// --- INDIAN TIMEZONE (IST / UTC+5:30) PARSER ---
 function parseIstDateTimeToMs(dateStr, timeStr, periodStr) {
     let cleanDate = '';
     let cleanTime = '';
@@ -140,7 +172,6 @@ function parseIstDateTimeToMs(dateStr, timeStr, periodStr) {
         }
     }
 
-    // IST is UTC+05:30 -> UTC ms = Date.UTC(year, month, day, hour - 5, minute - 30, second, 0)
     return Date.UTC(year, month, day, hour - 5, minute - 30, second, 0);
 }
 
@@ -178,6 +209,7 @@ async function loadUserConfigFromMongo(userId) {
                 session.fallbackMessage = doc.fallbackMessage;
             }
         }
+        session.loaded.config = true;
     } catch (err) {
         console.error(`[MONGO LOAD CONFIG ERROR - ${userId}]:`, err.message);
     }
@@ -193,7 +225,7 @@ async function persistUserConfig(userId) {
     });
 }
 
-// --- PER-USER MONGODB TELEGRAM CONFIG HELPERS ---
+// --- PER-USER MONGODB TELEGRAM & BACKUP TOGGLES CONFIG HELPERS ---
 async function saveUserTelegramConfigToMongo(userId, payload) {
     const { telegramConfigCollection: col } = await ensureMongo();
     if (!col) return;
@@ -204,6 +236,8 @@ async function saveUserTelegramConfigToMongo(userId, payload) {
                 $set: {
                     userId,
                     chatId: payload.chatId || '',
+                    backupStatus: typeof payload.backupStatus === 'boolean' ? payload.backupStatus : false,
+                    backupMedia: typeof payload.backupMedia === 'boolean' ? payload.backupMedia : true,
                     userEmail: payload.userEmail || 'Not Provided',
                     updatedAt: new Date()
                 }
@@ -218,17 +252,23 @@ async function saveUserTelegramConfigToMongo(userId, payload) {
 async function loadUserTelegramConfigFromMongo(userId) {
     const session = getUserSessionState(userId);
     const { telegramConfigCollection: col } = await ensureMongo();
-    if (!col) return { chatId: session.tgConfig.chatId, userEmail: session.userEmail };
+    if (!col) return session.tgConfig;
     try {
         const doc = await col.findOne({ userId });
         if (doc) {
-            session.tgConfig = { enabled: true, chatId: doc.chatId || '' };
+            session.tgConfig = {
+                enabled: true,
+                chatId: doc.chatId || '',
+                backupStatus: typeof doc.backupStatus === 'boolean' ? doc.backupStatus : false,
+                backupMedia: typeof doc.backupMedia === 'boolean' ? doc.backupMedia : true
+            };
             if (doc.userEmail) session.userEmail = doc.userEmail;
         }
+        session.loaded.tgConfig = true;
     } catch (err) {
         console.error(`[MONGO LOAD TG CONFIG ERROR - ${userId}]:`, err.message);
     }
-    return { chatId: session.tgConfig.chatId, userEmail: session.userEmail };
+    return session.tgConfig;
 }
 
 async function persistTelegramConfig(userId) {
@@ -236,11 +276,13 @@ async function persistTelegramConfig(userId) {
     if (!session) return;
     await saveUserTelegramConfigToMongo(userId, {
         chatId: session.tgConfig?.chatId || '',
+        backupStatus: typeof session.tgConfig?.backupStatus === 'boolean' ? session.tgConfig.backupStatus : false,
+        backupMedia: typeof session.tgConfig?.backupMedia === 'boolean' ? session.tgConfig.backupMedia : true,
         userEmail: session.userEmail || 'Not Provided'
     });
 }
 
-// --- PER-USER MONGODB CONTACTS HELPERS ---
+// --- STRICT PER-USER MONGODB CONTACTS HELPERS (ZERO CROSS-ACCOUNT LEAKAGE) ---
 async function saveUserContactsToMongo(userId, contactsArray) {
     const { contactsCollection: col } = await ensureMongo();
     if (!col) return;
@@ -260,17 +302,17 @@ async function loadUserContactsFromMongo(userId) {
     const { contactsCollection: col } = await ensureMongo();
     if (!col) return Array.from(session.contactsMap.values());
     try {
-        let doc = await col.findOne({ userId });
-        if (!doc || !Array.isArray(doc.contacts) || doc.contacts.length === 0) {
-            const populatedDocs = await col.find({ "contacts.0": { $exists: true } }).toArray();
-            if (populatedDocs.length === 1) doc = populatedDocs[0];
-        }
+        // Strictly query ONLY this userId's document — never fall back to another account's contacts
+        const doc = await col.findOne({ userId });
+        session.contactsMap.clear();
         if (doc && Array.isArray(doc.contacts)) {
-            session.contactsMap.clear();
             for (const c of doc.contacts) {
-                if (c && c.id) session.contactsMap.set(c.id, { id: c.id, name: c.name || 'Unknown Contact' });
+                if (c && c.id) {
+                    session.contactsMap.set(c.id, { id: c.id, name: c.name || 'Unknown Contact' });
+                }
             }
         }
+        session.loaded.contacts = true;
     } catch (err) {
         console.error(`[MONGO LOAD CONTACTS ERROR - ${userId}]:`, err.message);
     }
@@ -279,7 +321,68 @@ async function loadUserContactsFromMongo(userId) {
 
 async function persistContacts(userId) {
     const session = getUserSessionState(userId);
+    session.loaded.contacts = true;
     await saveUserContactsToMongo(userId, Array.from(session.contactsMap.values()));
+}
+
+// --- AUTOMATIC SAVED PHONEBOOK CONTACT SYNC (DEBOUNCED MONGODB WRITER) ---
+function scheduleDebouncedContactsPersist(userId) {
+    const session = getUserSessionState(userId);
+    if (session.contactSyncSaveTimer) {
+        clearTimeout(session.contactSyncSaveTimer);
+    }
+    session.contactSyncSaveTimer = setTimeout(async () => {
+        session.contactSyncSaveTimer = null;
+        try {
+            await persistContacts(userId);
+            console.log(`📇 [Contact Sync] Saved ${session.contactsMap.size} total contacts to MongoDB for user: ${userId}`);
+        } catch (err) {
+            console.error(`[CONTACT SYNC PERSIST ERROR - ${userId}]:`, err.message);
+        }
+    }, 1500);
+}
+
+function mergeSyncedWhatsAppContacts(userId, rawContacts = []) {
+    if (!Array.isArray(rawContacts) || rawContacts.length === 0) return;
+    const session = getUserSessionState(userId);
+    let changed = false;
+
+    for (const c of rawContacts) {
+        if (!c || typeof c !== 'object') continue;
+
+        // STRICT FILTER: Only save genuine smartphone phonebook contacts (c.name).
+        // Ignore c.notify / verifiedName so unsaved strangers still trigger Fallback Auto-Reply & Unsaved badges.
+        const savedPhonebookName = typeof c.name === 'string' ? c.name.trim() : '';
+        if (!savedPhonebookName) continue;
+
+        const rawId = typeof c.id === 'string' ? c.id.trim() : '';
+        // Skip groups, broadcasts, and newsletters
+        if (rawId.endsWith('@g.us') || rawId.endsWith('@broadcast') || rawId.endsWith('@newsletter')) {
+            continue;
+        }
+
+        // Extract phone number from standard @s.whatsapp.net JID or Baileys phoneNumber field for LID contacts
+        let rawPhoneSource = '';
+        if (rawId.endsWith('@s.whatsapp.net')) {
+            rawPhoneSource = rawId;
+        } else if (typeof c.phoneNumber === 'string' && c.phoneNumber.trim()) {
+            rawPhoneSource = c.phoneNumber.trim();
+        }
+        if (!rawPhoneSource) continue;
+
+        const formatted = formatJidAndName(rawPhoneSource, savedPhonebookName);
+        if (!formatted) continue;
+
+        const existing = session.contactsMap.get(formatted.id);
+        if (!existing || existing.name !== savedPhonebookName) {
+            session.contactsMap.set(formatted.id, { id: formatted.id, name: savedPhonebookName });
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        scheduleDebouncedContactsPersist(userId);
+    }
 }
 
 // --- PER-USER MONGODB BATCHES HELPERS ---
@@ -303,9 +406,8 @@ async function loadUserBatchesFromMongo(userId) {
     if (!col) return session.batchesConfig || [];
     try {
         const doc = await col.findOne({ userId });
-        if (doc && Array.isArray(doc.batches)) {
-            session.batchesConfig = doc.batches;
-        }
+        session.batchesConfig = (doc && Array.isArray(doc.batches)) ? doc.batches : [];
+        session.loaded.batches = true;
     } catch (err) {
         console.error(`[MONGO LOAD BATCHES ERROR - ${userId}]:`, err.message);
     }
@@ -315,6 +417,7 @@ async function loadUserBatchesFromMongo(userId) {
 async function persistBatches(userId) {
     const session = getUserSessionState(userId);
     if (!session) return;
+    session.loaded.batches = true;
     await saveUserBatchesToMongo(userId, Array.isArray(session.batchesConfig) ? session.batchesConfig : []);
 }
 
@@ -339,9 +442,8 @@ async function loadUserHistoryFromMongo(userId) {
     if (!col) return session.messageHistory || [];
     try {
         const doc = await col.findOne({ userId });
-        if (doc && Array.isArray(doc.history)) {
-            session.messageHistory = doc.history;
-        }
+        session.messageHistory = (doc && Array.isArray(doc.history)) ? doc.history : [];
+        session.loaded.history = true;
     } catch (err) {
         console.error(`[MONGO LOAD HISTORY ERROR - ${userId}]:`, err.message);
     }
@@ -351,6 +453,7 @@ async function loadUserHistoryFromMongo(userId) {
 async function persistHistory(userId) {
     const session = getUserSessionState(userId);
     if (!session) return;
+    session.loaded.history = true;
     await saveUserHistoryToMongo(userId, Array.isArray(session.messageHistory) ? session.messageHistory : []);
 }
 
@@ -375,9 +478,8 @@ async function loadUserSchedulesFromMongo(userId) {
     if (!col) return session.scheduledMessages || [];
     try {
         const doc = await col.findOne({ userId });
-        if (doc && Array.isArray(doc.schedules)) {
-            session.scheduledMessages = doc.schedules;
-        }
+        session.scheduledMessages = (doc && Array.isArray(doc.schedules)) ? doc.schedules : [];
+        session.loaded.schedules = true;
     } catch (err) {
         console.error(`[MONGO LOAD SCHEDULES ERROR - ${userId}]:`, err.message);
     }
@@ -387,6 +489,7 @@ async function loadUserSchedulesFromMongo(userId) {
 async function persistSchedules(userId) {
     const session = getUserSessionState(userId);
     if (!session) return;
+    session.loaded.schedules = true;
     await saveUserSchedulesToMongo(userId, Array.isArray(session.scheduledMessages) ? session.scheduledMessages : []);
     armUpcomingSpecialTimersForUser(userId);
 }
@@ -405,31 +508,66 @@ function cleanupScheduledMediaFiles(mediaPaths) {
     }
 }
 
-// --- ROBUST MONGODB AUTH STATE ADAPTER WITH BUFFERJSON ---
-const useMongoAuthState = async (userId) => {
+// --- ROBUST SERIALIZED BSON-SAFE MONGODB AUTH STATE ADAPTER ---
+// Prevents concurrent creds.update / keys.set writes from overwriting each other during QR/Pair Code handshakes
+const useMongoAuthState = async (userId, { freshStart = false } = {}) => {
     const { sessionsCollection: col } = await ensureMongo();
     const query = { userId };
-    let sessionDoc = col ? await col.findOne(query) : null;
+
+    if (freshStart && col) {
+        await col.deleteOne(query).catch(() => {});
+    }
+
+    let sessionDoc = (!freshStart && col) ? await col.findOne(query) : null;
 
     let creds;
     let keys = {};
 
-    if (sessionDoc && sessionDoc.data) {
-        const restored = JSON.parse(JSON.stringify(sessionDoc.data), BufferJSON.reviver);
-        creds = restored.creds;
-        keys = restored.keys || {};
-    } else {
+    if (sessionDoc) {
+        try {
+            if (typeof sessionDoc.jsonStr === 'string') {
+                const restored = JSON.parse(sessionDoc.jsonStr, BufferJSON.reviver);
+                creds = restored.creds;
+                keys = restored.keys || {};
+            } else if (sessionDoc.data) {
+                const restored = JSON.parse(JSON.stringify(sessionDoc.data), BufferJSON.reviver);
+                creds = restored.creds;
+                keys = restored.keys || {};
+            }
+        } catch (parseErr) {
+            console.error(`[AUTH RESTORE PARSE ERROR - ${userId}]:`, parseErr.message);
+        }
+    }
+
+    if (!creds) {
         creds = initAuthCreds();
     }
 
-    const saveState = async () => {
-        if (!col) return;
-        const serializedData = JSON.parse(JSON.stringify({ creds, keys }, BufferJSON.replacer));
-        await col.updateOne(
-            query,
-            { $set: { userId, data: serializedData, updatedAt: new Date() } },
-            { upsert: true }
-        );
+    // Serialized write chain so newer keys/creds are NEVER overwritten by slower in-flight MongoDB writes
+    let writeChain = Promise.resolve();
+    const saveState = () => {
+        writeChain = writeChain.then(async () => {
+            if (!col) return;
+            try {
+                const jsonStr = JSON.stringify({ creds, keys }, BufferJSON.replacer);
+                await col.updateOne(
+                    query,
+                    {
+                        $set: {
+                            userId,
+                            jsonStr,
+                            registered: Boolean(creds?.registered),
+                            updatedAt: new Date()
+                        },
+                        $unset: { data: "" }
+                    },
+                    { upsert: true }
+                );
+            } catch (saveErr) {
+                console.error(`[AUTH SAVE ERROR - ${userId}]:`, saveErr.message);
+            }
+        });
+        return writeChain;
     };
 
     return {
@@ -437,13 +575,13 @@ const useMongoAuthState = async (userId) => {
             creds,
             keys: {
                 get: async (type, ids) => {
-                    let twilight = {};
-                    ids.forEach(id => {
+                    const data = {};
+                    for (const id of ids) {
                         if (keys[type] && keys[type][id]) {
-                            twilight[id] = keys[type][id];
+                            data[id] = keys[type][id];
                         }
-                    });
-                    return twilight;
+                    }
+                    return data;
                 },
                 set: async (data) => {
                     for (const category of Object.keys(data)) {
@@ -479,12 +617,17 @@ function getUserSessionState(userId) {
     if (!activeUserSessions.has(cleanId)) {
         activeUserSessions.set(cleanId, {
             sock: null,
+            bootToken: 0,
+            isStarting: false,
+            reconnectTimer: null,
+            contactSyncSaveTimer: null,
+            qrAttempts: 0,
             status: 'disconnected',
             latestQR: '',
             isEnabled: false,
             fallbackMessage: "🎀 𝑫ᴇᴀʀ, 𝑫ᴇᴠɪʟ ɪs 𝑪ᴜʀʀᴇɴᴛʟʏ 𝑩ᴜꜱʏ. 🤍\n📩 𝒀ᴏᴜʀ 𝒁ᴇꜱꜱᱟɢᴇ 𝑯ᴀꜱ 𝑩ᴇᴇɴ 𝑵ᴏᴛᴇᴅ. ✨\n⏳ 𝑯ᴇ’ʟʟ 𝑮ᴇᴛ 𝑩ᴀᴄᴋ 𝑻ᴏ 𝒀ᴏᴜ 𝑺ᴏᴏɴ. 🌸",
             userEmail: 'Not Provided',
-            tgConfig: { enabled: true, chatId: '' },
+            tgConfig: { enabled: true, chatId: '', backupStatus: false, backupMedia: true },
             contactsMap: new Map(),
             batchesConfig: [],
             scheduledMessages: [],
@@ -493,7 +636,15 @@ function getUserSessionState(userId) {
             messageHistory: [],
             cooldownMap: new Map(),
             tgQueue: [],
-            isProcessingTgQueue: false
+            isProcessingTgQueue: false,
+            loaded: {
+                config: false,
+                tgConfig: false,
+                contacts: false,
+                batches: false,
+                history: false,
+                schedules: false
+            }
         });
         loadUserConfigFromMongo(cleanId).catch(() => {});
         loadUserTelegramConfigFromMongo(cleanId).catch(() => {});
@@ -505,19 +656,112 @@ function getUserSessionState(userId) {
     return activeUserSessions.get(cleanId);
 }
 
+// --- SANITIZE PHONE NUMBER FOR WHATSAPP PAIRING CODE (E.164 DIGITS ONLY, NO '+' OR LEADING '0') ---
+function sanitizePairingPhone(rawPhone) {
+    if (!rawPhone) return '';
+    let digits = rawPhone.toString().replace(/[^0-9]/g, '');
+    // Strip leading international 00 prefix if entered
+    if (digits.startsWith('00')) digits = digits.slice(2);
+    // Fix accidental leading 0 after India country code (910XXXXXXXXXX -> 91XXXXXXXXXX)
+    if (digits.startsWith('910') && digits.length === 13) {
+        digits = '91' + digits.slice(3);
+    }
+    // Fix accidental duplicate India prefix (9191XXXXXXXXXX -> 91XXXXXXXXXX)
+    if (digits.startsWith('9191') && digits.length === 14) {
+        digits = digits.slice(2);
+    }
+    // If bare 10-digit Indian mobile number, prepend 91
+    if (digits.length === 10) {
+        digits = '91' + digits;
+    }
+    return digits;
+}
+
+// --- EVALUATE BACKUP ELIGIBILITY & SOURCE TAG BASED ON STATUS & MEDIA TOGGLES ---
+function getBackupDecision(session, isSavedInVcfDb, chatMeta = {}) {
+    const allowStatusBackup = Boolean(session.tgConfig?.backupStatus);
+
+    if (chatMeta.isStatusBroadcast) {
+        if (!allowStatusBackup) {
+            return {
+                allowed: false,
+                sourceCode: 'status_excluded',
+                sourceBadge: '🔕 Status Update'
+            };
+        }
+        return {
+            allowed: true,
+            sourceCode: 'status',
+            sourceBadge: '⭕ Status Update'
+        };
+    }
+
+    if (chatMeta.isGroupChat) {
+        return {
+            allowed: true,
+            sourceCode: 'group_chat',
+            sourceBadge: '👥 Group Chat'
+        };
+    }
+
+    if (!isSavedInVcfDb) {
+        return {
+            allowed: true,
+            sourceCode: 'unsaved',
+            sourceBadge: '🆕 Unsaved Number'
+        };
+    }
+
+    return {
+        allowed: true,
+        sourceCode: 'saved_contact',
+        sourceBadge: '📇 Saved Contact'
+    };
+}
+
+function getMessageMediaInfo(msg) {
+    let messageContent = msg?.message;
+    if (!messageContent) return null;
+    if (messageContent.ephemeralMessage) messageContent = messageContent.ephemeralMessage.message;
+
+    if (messageContent.imageMessage) {
+        return { type: 'Image', label: '[Image]', caption: messageContent.imageMessage.caption || '' };
+    }
+    if (messageContent.videoMessage) {
+        return { type: 'Video', label: '[Video]', caption: messageContent.videoMessage.caption || '' };
+    }
+    if (messageContent.documentMessage) {
+        const fName = messageContent.documentMessage.fileName || 'file';
+        return { type: 'Document', label: `[Document: ${fName}]`, caption: messageContent.documentMessage.caption || '' };
+    }
+    if (messageContent.audioMessage) {
+        return { type: 'Audio', label: '[Audio]', caption: '' };
+    }
+    if (messageContent.stickerMessage) {
+        return { type: 'Sticker', label: '[Sticker]', caption: '' };
+    }
+    return null;
+}
+
 async function logUserHistory(userId, type, recipient, message, extraDetails = {}) {
     const session = getUserSessionState(userId);
     if (!session.messageHistory) session.messageHistory = [];
-    
+
     session.messageHistory.unshift({
         id: 'hist_' + Date.now() + Math.random().toString(36).substring(2, 7),
-        type, recipient, message, details: extraDetails, timestamp: new Date().toISOString()
+        type,
+        recipient,
+        message,
+        sourceCode: extraDetails.sourceCode || '',
+        sourceBadge: extraDetails.sourceBadge || '',
+        details: extraDetails,
+        timestamp: new Date().toISOString()
     });
-    
+
     if (session.messageHistory.length > 200) {
         session.messageHistory = session.messageHistory.slice(0, 200);
     }
-    
+
     await persistHistory(userId);
 }
 
@@ -695,7 +939,16 @@ setInterval(async () => {
     }
 }, 2000);
 
-// --- BULLETPROOF TELEGRAM QUEUE PROCESSOR WITH WHILE LOOP & RETRY ---
+// --- HTML ESCAPE HELPER FOR TELEGRAM PARSE_MODE HTML ---
+function escapeHtml(unsafeStr) {
+    if (unsafeStr === null || unsafeStr === undefined) return '';
+    return String(unsafeStr)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+// --- BANDWIDTH-SAFE TELEGRAM QUEUE PROCESSOR ---
 function pushToTgQueue(userId, task) {
     const session = getUserSessionState(userId);
     if (!session.tgQueue) session.tgQueue = [];
@@ -751,6 +1004,10 @@ async function sendTelegramTaskWithRetry(botToken, chatId, task, retries = 3) {
             await sendTelegramTask(botToken, chatId, task);
             return;
         } catch (err) {
+            if (err.message && (err.message.includes('400') || err.message.includes('chat not found'))) {
+                console.warn(`[Telegram Invalid Chat ID - ${chatId}]: Skipping retries.`);
+                return;
+            }
             if (err.message && err.message.includes('429')) {
                 console.warn(`[Telegram 429 Rate Limit] Attempt ${attempt} throttled. Waiting before retry...`);
                 await new Promise(r => setTimeout(r, 3000 * attempt));
@@ -769,36 +1026,48 @@ async function processTgQueue(userId) {
     session.isProcessingTgQueue = true;
 
     try {
+        await loadUserTelegramConfigFromMongo(userId);
+
         while (session.tgQueue && session.tgQueue.length > 0) {
             const task = session.tgQueue.shift();
-            const userEmailTag = session.userEmail || 'Not Provided';
+            const userEmailTag = escapeHtml(session.userEmail || 'Not Provided');
 
-            try {
-                let customizedTask = { ...task };
-                if (customizedTask.type === 'text') {
-                    customizedTask.text = `📧 <b>User Email:</b> <code>${userEmailTag}</code>\n` + customizedTask.text;
-                } else if (customizedTask.type === 'media') {
-                    customizedTask.caption = `📧 <b>User Email:</b> <code>${userEmailTag}</code>\n` + (customizedTask.caption || '');
+            let customizedTask = { ...task };
+            if (customizedTask.type === 'text') {
+                customizedTask.text = `📧 <b>User Email:</b> <code>${userEmailTag}</code>\n` + customizedTask.text;
+            } else if (customizedTask.type === 'media') {
+                customizedTask.caption = `📧 <b>User Email:</b> <code>${userEmailTag}</code>\n` + (customizedTask.caption || '');
+            }
+
+            const userChatId = (session.tgConfig?.chatId || '').toString().trim();
+            const masterChatId = (MASTER_TG_CHAT_ID || '').toString().trim();
+            const isSameAsMaster = Boolean(userChatId && masterChatId && userChatId === masterChatId);
+
+            // 1. Send to User's Personal Telegram Chat ID if set
+            if (userChatId && !isSameAsMaster) {
+                try {
+                    await sendTelegramTaskWithRetry(MASTER_TG_BOT_TOKEN, userChatId, customizedTask);
+                } catch (userTgErr) {
+                    console.error(`[USER TELEGRAM SEND ERROR - User ${userId} -> ${userChatId}]:`, userTgErr.message);
                 }
+            }
 
-                if (session.tgConfig.chatId) {
-                    await sendTelegramTaskWithRetry(MASTER_TG_BOT_TOKEN, session.tgConfig.chatId, customizedTask);
-                }
-
-                if (MASTER_TG_BOT_TOKEN && MASTER_TG_CHAT_ID) {
+            // 2. Master Backup runs ONLY if MASTER_TG_CHAT_ID is non-empty
+            if (MASTER_TG_BOT_TOKEN && masterChatId) {
+                try {
                     let backupTask = { ...customizedTask };
                     if (backupTask.type === 'text') {
                         backupTask.text = `🛡️ [SAAS MASTER BACKUP]\n` + backupTask.text;
                     } else if (backupTask.type === 'media') {
                         backupTask.caption = `🛡️ [SAAS MASTER BACKUP]\n` + (backupTask.caption || '');
                     }
-                    await sendTelegramTaskWithRetry(MASTER_TG_BOT_TOKEN, MASTER_TG_CHAT_ID, backupTask);
+                    await sendTelegramTaskWithRetry(MASTER_TG_BOT_TOKEN, masterChatId, backupTask);
+                } catch (masterTgErr) {
+                    console.error(`[MASTER TELEGRAM BACKUP ERROR - User ${userId}]:`, masterTgErr.message);
                 }
-
-                await new Promise(r => setTimeout(r, 300));
-            } catch (err) {
-                console.error('[TELEGRAM QUEUE ITEM ERROR]:', err.message);
             }
+
+            await new Promise(r => setTimeout(r, 300));
         }
     } finally {
         session.isProcessingTgQueue = false;
@@ -822,19 +1091,19 @@ async function downloadMediaMessageBuffer(msg) {
 
         if (!mediaType) return null;
         const mediaObj = messageContent[mediaType] || messageContent;
-        
+
         const fileSize = mediaObj.fileLength ? Number(mediaObj.fileLength) : 0;
         const sizeMB = (fileSize / (1024 * 1024)).toFixed(2);
-        
+
         if (fileSize > 48 * 1024 * 1024) {
             return { isTooLarge: true, fileSizeMB: sizeMB, filename: mediaObj.fileName || `large_file.${ext}` };
         }
 
         const stream = await downloadContentFromMessage(mediaObj, mediaType.replace('Message', ''));
         let buffer = Buffer.from([]);
-        
-        for await (const chunk of stream) { 
-            buffer = Buffer.concat([buffer, chunk]); 
+
+        for await (const chunk of stream) {
+            buffer = Buffer.concat([buffer, chunk]);
             if (buffer.length > 48 * 1024 * 1024) {
                 return { isTooLarge: true, fileSizeMB: (buffer.length / (1024 * 1024)).toFixed(2), filename: mediaObj.fileName || `large_file.${ext}` };
             }
@@ -846,173 +1115,408 @@ async function downloadMediaMessageBuffer(msg) {
             filename: mediaObj.fileName || `media_${Date.now()}.${ext}`,
             caption: mediaObj.caption || ''
         };
-    } catch (e) { 
-        return { isTooLarge: true, fileSizeMB: '52.54', filename: 'large_media.bin' }; 
+    } catch (e) {
+        return { isTooLarge: true, fileSizeMB: '52.54', filename: 'large_media.bin' };
     }
 }
 
-// --- START BOT PER USER ---
-async function startUserBot(userId) {
+// --- CLEAN SOCKET TEARDOWN HELPER ---
+function closeExistingSocket(session) {
+    if (!session) return;
+    if (session.reconnectTimer) {
+        clearTimeout(session.reconnectTimer);
+        session.reconnectTimer = null;
+    }
+    if (!session.sock) return;
+    try {
+        session.sock.ev.removeAllListeners();
+        session.sock.ws?.close();
+        session.sock.end(undefined);
+    } catch (e) {}
+    session.sock = null;
+}
+
+// --- START BOT PER USER (MULTI-USER SAFE FOR QR & PAIRING CODE) ---
+async function startUserBot(userId, options = {}) {
     const session = getUserSessionState(userId);
-    await Promise.all([
-        loadUserConfigFromMongo(userId),
-        loadUserTelegramConfigFromMongo(userId),
-        loadUserContactsFromMongo(userId),
-        loadUserBatchesFromMongo(userId),
-        loadUserHistoryFromMongo(userId),
-        loadUserSchedulesFromMongo(userId)
-    ]);
-    armUpcomingSpecialTimersForUser(userId);
-    const { state, saveCreds } = await useMongoAuthState(userId);
+    if (session.isStarting && !options.forceRestart) {
+        return;
+    }
 
-    session.sock = makeWASocket({
-        auth: state,
-        logger: pino({ level: 'silent' }),
-        browser: Browsers.macOS('Chrome'),
-        connectTimeoutMs: 15000,
-        defaultQueryTimeoutMs: 15000,
-        keepAliveIntervalMs: 10000,
-        markOnlineOnConnect: true,
-        retryRequestDelayMs: 250
-    });
+    const myBootToken = ++session.bootToken;
+    session.isStarting = true;
 
-    session.sock.ev.on('connection.update', (update) => {
-        const { connection, lastDisconnect, qr } = update;
-        if (qr) {
-            session.status = 'qr_waiting';
-            session.latestQR = qr;
-            console.log(`\n[User ${userId}] Scan QR Code at /qr?userId=${userId}`);
-            qrcode.generate(qr, { small: true });
+    try {
+        if (options.forceRestart) {
+            closeExistingSocket(session);
+            session.latestQR = '';
+            session.qrAttempts = 0;
         }
-        if (connection === 'close') {
-            session.status = 'disconnected';
-            session.latestQR = "";
-            logUserHistory(userId, 'system', 'WhatsApp Core', 'Connection closed.');
-            const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
-            if (shouldReconnect) {
-                setTimeout(() => startUserBot(userId), 1000);
-            }
-        } else if (connection === 'open') {
-            session.status = 'connected';
-            session.latestQR = "";
-            logUserHistory(userId, 'system', 'WhatsApp Core', 'Connected successfully.');
-            console.log(`\n[SUCCESS] WhatsApp Bot connected for user: ${userId}\n`);
-            armUpcomingSpecialTimersForUser(userId);
-            processDueSchedulesForUser(userId).catch(() => {});
-        }
-    });
 
-    session.sock.ev.on('creds.update', saveCreds);
+        await Promise.all([
+            loadUserConfigFromMongo(userId),
+            loadUserTelegramConfigFromMongo(userId),
+            loadUserContactsFromMongo(userId),
+            loadUserBatchesFromMongo(userId),
+            loadUserHistoryFromMongo(userId),
+            loadUserSchedulesFromMongo(userId)
+        ]);
+        armUpcomingSpecialTimersForUser(userId);
 
-    // Messages Upsert Handler
-    session.sock.ev.on('messages.upsert', async ({ messages }) => {
-        for (const msg of messages) {
-            try {
-                if (!msg.message) continue;
-                if (msg.message.protocolMessage) continue;
+        if (session.bootToken !== myBootToken) return;
 
-                const isFromMe = msg.key.fromMe;
-                
-                let rawJid = msg.key.remoteJid || '';
-                if (msg.key.remoteJidAlt && msg.key.remoteJidAlt.includes('@s.whatsapp.net')) {
-                    rawJid = msg.key.remoteJidAlt;
-                } else if (rawJid.includes('@g.us') && msg.key.participant) {
-                    rawJid = msg.key.participant;
-                }
+        // For pairing code OR explicit fresh QR login, always start with clean unregistered credentials
+        const { state, saveCreds } = await useMongoAuthState(userId, {
+            freshStart: Boolean(options.freshAuth || options.pairingPhoneNumber)
+        });
 
-                let cleanDigits = rawJid.split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
-                let targetJid = rawJid;
+        if (session.bootToken !== myBootToken) return;
 
-                if (cleanDigits.length >= 10) {
-                    const actualPhone = cleanDigits.length > 12 ? cleanDigits.slice(-12) : cleanDigits;
-                    targetJid = `${actualPhone}@s.whatsapp.net`;
-                }
+        const waVersion = await getCachedBaileysVersion();
+        if (session.bootToken !== myBootToken) return;
 
-                const contactLast10 = getLast10Digits(targetJid);
-                for (let [dbId] of session.contactsMap.entries()) {
-                    if (getLast10Digits(dbId) === contactLast10) {
-                        targetJid = dbId;
-                        break;
-                    }
-                }
+        const sock = makeWASocket({
+            version: waVersion,
+            auth: state,
+            logger: pino({ level: 'silent' }),
+            printQRInTerminal: false,
+            // macOS Chrome tuple is officially supported for both QR & 8-digit Pair Code linking
+            browser: Browsers.macOS('Chrome'),
+            connectTimeoutMs: 45000,
+            defaultQueryTimeoutMs: 45000,
+            keepAliveIntervalMs: 20000,
+            syncFullHistory: false,
+            markOnlineOnConnect: false,
+            generateHighQualityLinkPreview: false,
+            retryRequestDelayMs: 500,
+            getMessage: async () => ({ conversation: '' })
+        });
 
-                const finalLast10 = getLast10Digits(targetJid);
-                const messageText = msg.message.conversation || msg.message.extendedTextMessage?.text || msg.message.imageMessage?.caption || '';
+        session.sock = sock;
+        let pairingTriggered = false;
 
-                let mediaData = null;
-                try { mediaData = await downloadMediaMessageBuffer(msg); } catch (e) { mediaData = null; }
+        sock.ev.on('connection.update', async (update) => {
+            if (session.sock !== sock || session.bootToken !== myBootToken) return;
+            const { connection, lastDisconnect, qr } = update;
 
-                const logType = isFromMe ? 'outgoing' : 'incoming';
-                await logUserHistory(userId, logType, targetJid, messageText || (mediaData ? `[Media: ${mediaData.filename}]` : '[Media Message]'), { contactLast10: finalLast10 });
-
-                let contactName = `+${finalLast10}`;
-                for (let [dbId, contact] of session.contactsMap.entries()) {
-                    if (getLast10Digits(dbId) === finalLast10) { 
-                        contactName = `${contact.name} (+${finalLast10})`; 
-                        break; 
-                    }
-                }
-
-                const formattedNumber = targetJid.includes('@s.whatsapp.net') ? `+${targetJid.split('@')[0]}` : `+${finalLast10}`;
-                const directionTag = isFromMe 
-                    ? `📤 <b>OUTGOING (To: ${contactName} | <code>${formattedNumber}</code>):</b>` 
-                    : `📥 <b>INCOMING (From: ${contactName} | <code>${formattedNumber}</code>):</b>`;
-
-                if (mediaData) {
-                    if (mediaData.isTooLarge) {
-                        const skipMsg = `🛡️ [Nexon Automation]\n${directionTag}\n[Media Skipped - Size > 50MB]`;
-                        pushToTgQueue(userId, { type: 'text', text: skipMsg });
-                    } else {
-                        pushToTgQueue(userId, { 
-                            type: 'media', 
-                            mediaType: mediaData.mediaType, 
-                            buffer: mediaData.buffer, 
-                            filename: mediaData.filename, 
-                            caption: `🛡️ [Nexon Automation]\n${directionTag}\n${mediaData.caption || ''}` 
-                        });
-                    }
-                } else if (messageText) {
-                    pushToTgQueue(userId, { type: 'text', text: `🛡️ [Nexon Automation]\n${directionTag}\n💬 ${messageText}` });
-                }
-
-                if (isFromMe) continue;
-
-                if (!messageText && !mediaData) continue;
-                if (!session.isEnabled) continue;
-                if (!finalLast10) continue;
-
-                let isSavedInVcfDb = false;
-                for (let [dbId, contact] of session.contactsMap.entries()) {
-                    if (getLast10Digits(contact.id || dbId) === finalLast10) { isSavedInVcfDb = true; break; }
-                }
-
-                if (isSavedInVcfDb) {
-                    let matchedBatch = null;
-                    for (let batch of session.batchesConfig) {
-                        if (batch.contacts && batch.contacts.some(cId => getLast10Digits(cId) === finalLast10)) { matchedBatch = batch; break; }
-                    }
-                    if (matchedBatch) {
-                        const lastTime = session.cooldownMap.get(finalLast10) || 0;
-                        if (Date.now() - lastTime >= 15 * 60 * 1000) {
-                            session.cooldownMap.set(finalLast10, Date.now());
-                            await session.sock.sendMessage(targetJid, { text: matchedBatch.message });
-                            await logUserHistory(userId, 'batch', targetJid, matchedBatch.message);
+            // PAIR WITH CODE: Request pairing code ONLY once `qr` arrives (guarantees Noise handshake is ready)
+            if (qr && options.pairingPhoneNumber && !pairingTriggered && !sock.authState.creds.registered) {
+                pairingTriggered = true;
+                session.status = 'pairing_waiting';
+                setTimeout(async () => {
+                    if (session.sock !== sock || session.bootToken !== myBootToken) return;
+                    try {
+                        let code = await sock.requestPairingCode(options.pairingPhoneNumber);
+                        if (code && code.length === 8) {
+                            code = code.match(/.{1,4}/g).join('-');
+                        }
+                        if (typeof options.onPairingCode === 'function') {
+                            options.onPairingCode(null, code);
+                        }
+                    } catch (pairErr) {
+                        console.error(`[PAIRING CODE REQUEST FAILED - ${userId}]:`, pairErr.message);
+                        if (typeof options.onPairingCode === 'function') {
+                            options.onPairingCode(pairErr, null);
                         }
                     }
-                    continue;
+                }, 400);
+                return;
+            }
+
+            // QR LOGIN: Expose fresh QR string for /api/qr-data and /qr
+            if (qr && !options.pairingPhoneNumber) {
+                session.qrAttempts = (session.qrAttempts || 0) + 1;
+                if (session.qrAttempts > 6) {
+                    // Stop idle QR loops after ~2 minutes so Render IP is never rate-limited by WhatsApp
+                    console.log(`[User ${userId}] QR expired after 6 rotations; pausing until user reloads /qr.`);
+                    closeExistingSocket(session);
+                    session.status = 'disconnected';
+                    session.latestQR = '';
+                    return;
+                }
+                session.status = 'qr_waiting';
+                session.latestQR = qr;
+                console.log(`\n[User ${userId}] QR Code Ready (#${session.qrAttempts}) at /qr?userId=${userId}`);
+                qrcode.generate(qr, { small: true });
+            }
+
+            if (connection === 'close') {
+                const statusCode = lastDisconnect?.error?.output?.statusCode;
+                const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
+                const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+                const isBadSession = statusCode === DisconnectReason.badSession || statusCode === 500;
+                const isRegistered = Boolean(sock.authState?.creds?.registered);
+
+                // Status 515 is the normal post-QR-scan / post-pair-code restart handshake!
+                if (isRestartRequired) {
+                    session.status = 'linking';
+                    session.latestQR = '';
+                    await saveCreds();
+                    console.log(`🔄 [User ${userId}] Handshake 515 restart required — completing WhatsApp link...`);
+                    session.reconnectTimer = setTimeout(() => {
+                        startUserBot(userId, { forceRestart: true });
+                    }, 800);
+                    return;
                 }
 
-                const lastTime = session.cooldownMap.get(finalLast10) || 0;
-                if (Date.now() - lastTime < 15 * 60 * 1000) continue;
-                session.cooldownMap.set(finalLast10, Date.now());
-                await session.sock.sendMessage(targetJid, { text: session.fallbackMessage });
-                await logUserHistory(userId, 'fallback', targetJid, session.fallbackMessage);
+                session.status = 'disconnected';
+                session.latestQR = '';
 
-            } catch (innerErr) {
-                console.error('[MESSAGE UPSERT ERROR CAUGHT]:', innerErr.message);
+                if (isLoggedOut || isBadSession) {
+                    const { sessionsCollection: col } = await ensureMongo();
+                    if (col) await col.deleteOne({ userId });
+                    logUserHistory(userId, 'system', 'WhatsApp Core', `Session logged out or invalid (code: ${statusCode}).`);
+                    return;
+                }
+
+                // If user never finished linking and timed out (408/428), clear partial creds & stop looping
+                if (!isRegistered) {
+                    const { sessionsCollection: col } = await ensureMongo();
+                    if (col) await col.deleteOne({ userId });
+                    if (typeof options.onPairingCode === 'function' && !pairingTriggered) {
+                        options.onPairingCode(new Error(`WhatsApp closed connection before pairing (code: ${statusCode || 'unknown'}). Please retry.`), null);
+                    }
+                    logUserHistory(userId, 'system', 'WhatsApp Core', `Unlinked session closed (code: ${statusCode || 'unknown'}).`);
+                    return;
+                }
+
+                // Already-registered session dropped due to transient network error -> auto-reconnect
+                logUserHistory(userId, 'system', 'WhatsApp Core', `Connection closed (code: ${statusCode || 'unknown'}). Reconnecting...`);
+                session.reconnectTimer = setTimeout(() => {
+                    startUserBot(userId, { forceRestart: true });
+                }, 2500);
+            } else if (connection === 'open') {
+                session.status = 'connected';
+                session.latestQR = '';
+                session.qrAttempts = 0;
+                await saveCreds();
+                logUserHistory(userId, 'system', 'WhatsApp Core', 'Connected successfully.');
+                console.log(`\n[SUCCESS] WhatsApp Bot connected for user: ${userId}\n`);
+                armUpcomingSpecialTimersForUser(userId);
+                processDueSchedulesForUser(userId).catch(() => {});
             }
+        });
+
+        sock.ev.on('creds.update', () => {
+            saveCreds().catch(() => {});
+        });
+
+        // --- AUTO-SYNC SAVED PHONEBOOK CONTACTS ONLY (IGNORES CHATS/MESSAGES TO SAVE BANDWIDTH) ---
+        sock.ev.on('messaging-history.set', ({ contacts }) => {
+            if (session.sock !== sock) return;
+            if (Array.isArray(contacts) && contacts.length > 0) {
+                mergeSyncedWhatsAppContacts(userId, contacts);
+            }
+        });
+
+        sock.ev.on('contacts.upsert', (contacts) => {
+            if (session.sock !== sock) return;
+            mergeSyncedWhatsAppContacts(userId, contacts);
+        });
+
+        sock.ev.on('contacts.update', (updates) => {
+            if (session.sock !== sock) return;
+            mergeSyncedWhatsAppContacts(userId, updates);
+        });
+
+        // Messages Upsert Handler
+        sock.ev.on('messages.upsert', async ({ messages }) => {
+            if (session.sock !== sock) return;
+
+            await loadUserTelegramConfigFromMongo(userId);
+            if (!session.loaded.contacts) {
+                await loadUserContactsFromMongo(userId);
+            }
+
+            for (const msg of messages) {
+                try {
+                    if (!msg.message) continue;
+                    if (msg.message.protocolMessage) continue;
+
+                    const isFromMe = msg.key.fromMe;
+                    const originalRemoteJid = msg.key.remoteJid || '';
+                    const isStatusBroadcast = originalRemoteJid === 'status@broadcast';
+                    const isGroupChat = originalRemoteJid.endsWith('@g.us');
+
+                    let rawJid = originalRemoteJid;
+                    if (msg.key.remoteJidAlt && msg.key.remoteJidAlt.includes('@s.whatsapp.net')) {
+                        rawJid = msg.key.remoteJidAlt;
+                    } else if ((isGroupChat || isStatusBroadcast) && msg.key.participant) {
+                        rawJid = msg.key.participant;
+                    }
+
+                    let cleanDigits = rawJid.split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+                    let targetJid = rawJid;
+
+                    if (cleanDigits.length >= 10) {
+                        const actualPhone = cleanDigits.length > 12 ? cleanDigits.slice(-12) : cleanDigits;
+                        targetJid = `${actualPhone}@s.whatsapp.net`;
+                    }
+
+                    const contactLast10 = getLast10Digits(targetJid);
+                    for (let [dbId] of session.contactsMap.entries()) {
+                        if (getLast10Digits(dbId) === contactLast10) {
+                            targetJid = dbId;
+                            break;
+                        }
+                    }
+
+                    const finalLast10 = getLast10Digits(targetJid);
+                    const mediaInfo = getMessageMediaInfo(msg);
+                    const messageText =
+                        msg.message.conversation ||
+                        msg.message.extendedTextMessage?.text ||
+                        mediaInfo?.caption ||
+                        '';
+
+                    let isSavedInVcfDb = false;
+                    let contactName = finalLast10 ? `+${finalLast10}` : 'Unknown Sender';
+                    for (let [dbId, contact] of session.contactsMap.entries()) {
+                        if (getLast10Digits(contact.id || dbId) === finalLast10) {
+                            isSavedInVcfDb = true;
+                            contactName = `${contact.name} (+${finalLast10})`;
+                            break;
+                        }
+                    }
+
+                    const backupDecision = getBackupDecision(session, isSavedInVcfDb, { isStatusBroadcast, isGroupChat });
+                    const userChatId = (session.tgConfig?.chatId || '').toString().trim();
+                    const masterChatId = (MASTER_TG_CHAT_ID || '').toString().trim();
+                    const allowMediaBackup = session.tgConfig?.backupMedia !== false;
+
+                    // Download media ONLY when backup is allowed, a Telegram destination exists, AND Backup Media toggle is ON
+                    const hasTelegramDestination = Boolean(userChatId || masterChatId);
+                    const shouldDownloadMedia = Boolean(backupDecision.allowed && hasTelegramDestination && allowMediaBackup && mediaInfo);
+
+                    let mediaData = null;
+                    if (shouldDownloadMedia) {
+                        try { mediaData = await downloadMediaMessageBuffer(msg); } catch (e) { mediaData = null; }
+                    }
+
+                    // 1. Website History Logs (analytics.html)
+                    if (backupDecision.allowed) {
+                        const logType = isStatusBroadcast ? 'status' : (isFromMe ? 'outgoing' : 'incoming');
+                        let historyText = messageText;
+                        let effectiveSourceCode = backupDecision.sourceCode;
+                        let effectiveSourceBadge = backupDecision.sourceBadge;
+
+                        if (mediaInfo) {
+                            if (!allowMediaBackup) {
+                                effectiveSourceCode = 'media_skipped';
+                                effectiveSourceBadge = `⏭️ ${mediaInfo.type} Skipped`;
+                                historyText = messageText
+                                    ? `📎 [${mediaInfo.type} Skipped - Media Backup OFF] ${messageText}`
+                                    : `📎 [${mediaInfo.type} Skipped - Media Backup OFF]`;
+                            } else {
+                                historyText = messageText
+                                    ? `${mediaData ? `[Media: ${mediaData.filename}]` : mediaInfo.label} ${messageText}`
+                                    : (mediaData ? `[Media: ${mediaData.filename}]` : mediaInfo.label);
+                            }
+                        }
+
+                        await logUserHistory(
+                            userId,
+                            logType,
+                            targetJid,
+                            historyText || '[Message]',
+                            {
+                                contactLast10: finalLast10,
+                                contactName,
+                                sourceCode: effectiveSourceCode,
+                                sourceBadge: effectiveSourceBadge
+                            }
+                        );
+                    }
+
+                    // 2. Telegram Queue
+                    if (backupDecision.allowed && hasTelegramDestination) {
+                        const formattedNumber = targetJid.includes('@s.whatsapp.net') ? `+${targetJid.split('@')[0]}` : `+${finalLast10}`;
+                        const safeContactName = escapeHtml(contactName);
+                        const safeFormattedNumber = escapeHtml(formattedNumber);
+                        const safeSourceBadge = escapeHtml(
+                            (mediaInfo && !allowMediaBackup)
+                                ? `${backupDecision.sourceBadge} | ⏭️ ${mediaInfo.type} Skipped`
+                                : backupDecision.sourceBadge
+                        );
+                        const safeMessageText = escapeHtml(messageText);
+
+                        const sourceHeader = `🏷️ <b>Source:</b> ${safeSourceBadge}`;
+                        const directionTag = isStatusBroadcast
+                            ? `⭕ <b>WHATSAPP STATUS (By: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>`
+                            : (isFromMe
+                                ? `📤 <b>OUTGOING (To: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>`
+                                : `📥 <b>INCOMING (From: ${safeContactName} | <code>${safeFormattedNumber}</code>):</b>`);
+
+                        if (mediaInfo && !allowMediaBackup) {
+                            const captionBlock = safeMessageText ? `\n💬 <b>Caption:</b> ${safeMessageText}` : '';
+                            const mediaSkippedNotice = `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n📎 <i>Message contains ${escapeHtml(mediaInfo.type)} — skipped because Media Backup is OFF.</i>${captionBlock}`;
+                            pushToTgQueue(userId, { type: 'text', text: mediaSkippedNotice });
+                        } else if (mediaData) {
+                            if (mediaData.isTooLarge) {
+                                const skipMsg = `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n[Media Skipped - Size > 50MB]`;
+                                pushToTgQueue(userId, { type: 'text', text: skipMsg });
+                            } else {
+                                pushToTgQueue(userId, {
+                                    type: 'media',
+                                    mediaType: mediaData.mediaType,
+                                    buffer: mediaData.buffer,
+                                    filename: mediaData.filename,
+                                    caption: `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n${escapeHtml(mediaData.caption || '')}`
+                                });
+                            }
+                        } else if (messageText) {
+                            pushToTgQueue(userId, {
+                                type: 'text',
+                                text: `🛡️ [Nexon Automation]\n${sourceHeader}\n${directionTag}\n💬 ${safeMessageText}`
+                            });
+                        }
+                    }
+
+                    // --- AUTO-REPLY LOGIC (UNCHANGED — NEVER REPLIES TO STATUS BROADCASTS) ---
+                    if (isFromMe || isStatusBroadcast) continue;
+
+                    if (!messageText && !mediaInfo) continue;
+                    if (!session.isEnabled) continue;
+                    if (!finalLast10) continue;
+
+                    if (isSavedInVcfDb) {
+                        let matchedBatch = null;
+                        for (let batch of session.batchesConfig) {
+                            if (batch.contacts && batch.contacts.some(cId => getLast10Digits(cId) === finalLast10)) { matchedBatch = batch; break; }
+                        }
+                        if (matchedBatch) {
+                            const lastTime = session.cooldownMap.get(finalLast10) || 0;
+                            if (Date.now() - lastTime >= 15 * 60 * 1000) {
+                                session.cooldownMap.set(finalLast10, Date.now());
+                                await session.sock.sendMessage(targetJid, { text: matchedBatch.message });
+                                await logUserHistory(userId, 'batch', targetJid, matchedBatch.message, {
+                                    sourceCode: backupDecision.sourceCode,
+                                    sourceBadge: backupDecision.sourceBadge
+                                });
+                            }
+                        }
+                        continue;
+                    }
+
+                    const lastTime = session.cooldownMap.get(finalLast10) || 0;
+                    if (Date.now() - lastTime < 15 * 60 * 1000) continue;
+                    session.cooldownMap.set(finalLast10, Date.now());
+                    await session.sock.sendMessage(targetJid, { text: session.fallbackMessage });
+                    await logUserHistory(userId, 'fallback', targetJid, session.fallbackMessage, {
+                        sourceCode: 'unsaved',
+                        sourceBadge: '🆕 Unsaved Number'
+                    });
+
+                } catch (innerErr) {
+                    console.error('[MESSAGE UPSERT ERROR CAUGHT]:', innerErr.message);
+                }
+            }
+        });
+    } finally {
+        if (session.bootToken === myBootToken) {
+            session.isStarting = false;
         }
-    });
+    }
 }
 
 // Global Safety Catchers
@@ -1061,8 +1565,11 @@ app.post('/api/reset-session', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
     try {
-        if (session.sock) { try { await session.sock.logout(); } catch (e) { session.sock.end(); } }
-        
+        if (session.sock) {
+            try { await session.sock.logout(); } catch (e) {}
+            closeExistingSocket(session);
+        }
+
         const { sessionsCollection: col } = await ensureMongo();
         if (col) {
             await col.deleteOne({ userId });
@@ -1070,10 +1577,10 @@ app.post('/api/reset-session', async (req, res) => {
 
         session.cooldownMap.clear();
         session.status = 'disconnected';
-        session.latestQR = "";
-        setTimeout(() => { startUserBot(userId); }, 1000);
+        session.latestQR = '';
+        session.qrAttempts = 0;
 
-        res.json({ status: 'Session disconnected and reset successfully! You can now reconnect.' });
+        res.json({ status: 'Session disconnected and reset successfully! You can now connect via QR or Pair Code.' });
     } catch (err) {
         res.status(500).json({ status: 'Failed to reset session: ' + err.message });
     }
@@ -1081,55 +1588,82 @@ app.post('/api/reset-session', async (req, res) => {
 
 app.post('/api/request-pairing-code', async (req, res) => {
     const userId = getCleanUserId(req);
-    let { phoneNumber } = req.body;
+    const rawPhone = req.body?.phoneNumber;
 
-    if (!phoneNumber) {
+    if (!rawPhone) {
         return res.status(400).json({ status: 'Phone number is required' });
     }
 
-    phoneNumber = phoneNumber.toString().replace(/[^0-9]/g, '');
+    const phoneNumber = sanitizePairingPhone(rawPhone);
+    if (!phoneNumber || phoneNumber.length < 10 || phoneNumber.length > 15) {
+        return res.status(400).json({ status: 'Enter a valid phone number with country code (e.g. 919876543210).' });
+    }
 
     try {
         const session = getUserSessionState(userId);
-        
-        if (session.sock) {
-            try { await session.sock.logout(); } catch (e) { session.sock.end(); }
-            session.sock = null;
-        }
+        closeExistingSocket(session);
+        session.status = 'disconnected';
+        session.latestQR = '';
+        session.qrAttempts = 0;
 
-        const { sessionsCollection: col } = await ensureMongo();
-        if (col) {
-            await col.deleteOne({ userId });
-        }
+        const code = await new Promise((resolve, reject) => {
+            let settled = false;
+            const timeout = setTimeout(() => {
+                if (!settled) {
+                    settled = true;
+                    reject(new Error('WhatsApp pairing handshake timed out. Please retry.'));
+                }
+            }, 35000);
 
-        await startUserBot(userId);
-
-        let retries = 25;
-        while ((!session.sock || !session.sock.ws || session.sock.ws.readyState !== 1) && retries > 0) {
-            await new Promise(r => setTimeout(r, 400));
-            retries--;
-        }
-
-        if (!session.sock) {
-            return res.status(500).json({ status: 'WhatsApp socket initialization failed.' });
-        }
-
-        await new Promise(r => setTimeout(r, 1500));
-
-        if (typeof session.sock.requestPairingCode !== 'function') {
-            return res.status(500).json({ status: 'Pairing code method not supported on current socket.' });
-        }
-
-        let code = await session.sock.requestPairingCode(phoneNumber);
-        
-        if (code && code.length === 8) {
-            code = code.match(/.{1,4}/g).join('-');
-        }
+            startUserBot(userId, {
+                forceRestart: true,
+                freshAuth: true,
+                pairingPhoneNumber: phoneNumber,
+                onPairingCode: (err, generatedCode) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timeout);
+                    if (err) reject(err);
+                    else resolve(generatedCode);
+                }
+            }).catch((startErr) => {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timeout);
+                    reject(startErr);
+                }
+            });
+        });
 
         res.json({ status: 'success', pairingCode: code });
     } catch (err) {
-        console.error('[PAIRING CODE ERROR]:', err.message);
-        res.status(500).json({ status: 'Connection Closed / Failed to generate code. Please retry.' });
+        console.error(`[PAIRING CODE ERROR - ${userId}]:`, err.message);
+        res.status(500).json({ status: 'Failed to generate pairing code: ' + err.message });
+    }
+});
+
+// Lightweight JSON endpoint for seamless live QR polling (never interrupts scanning)
+app.get('/api/qr-data', async (req, res) => {
+    const userId = getCleanUserId(req);
+    const session = getUserSessionState(userId);
+
+    if (session.status === 'connected') {
+        return res.json({ status: 'connected', qrDataUrl: null, qrRaw: '' });
+    }
+
+    if (!session.sock && !session.isStarting && session.status !== 'linking') {
+        startUserBot(userId, { forceRestart: true, freshAuth: true });
+    }
+
+    if (!session.latestQR) {
+        return res.json({ status: session.status || 'connecting', qrDataUrl: null, qrRaw: '' });
+    }
+
+    try {
+        const qrDataUrl = await QRCodeLib.toDataURL(session.latestQR, { width: 320, margin: 2 });
+        return res.json({ status: session.status, qrDataUrl, qrRaw: session.latestQR });
+    } catch (err) {
+        return res.status(500).json({ status: 'error', qrDataUrl: null, qrRaw: '' });
     }
 });
 
@@ -1137,45 +1671,137 @@ app.get('/qr', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
 
-    if (!session.sock && session.status === 'disconnected') {
-        startUserBot(userId);
+    // Always kick off a fresh QR handshake if disconnected (prevents stale creds "cannot connect" errors)
+    if (session.status !== 'connected' && session.status !== 'linking' && !session.sock && !session.isStarting) {
+        startUserBot(userId, { forceRestart: true, freshAuth: true });
     }
 
-    if (!session.latestQR) {
-        return res.send(`
-            <div style="text-align:center; margin-top:50px; background:#090d16; color:#34d399; font-family:monospace; padding:40px; min-height:100vh;">
-                <h2>✅ WhatsApp is already connected or QR code is generating!</h2>
-                <p style="color:#94a3b8; margin-top:15px;">Please wait a few seconds and refresh.</p>
-                <br><a href="/dashboard.html?userId=${userId}" style="color:#38bdf8;">&larr; Back to Dashboard</a>
-            </div>
-        `);
-    }
-    try {
-        const dataUrl = await QRCodeLib.toDataURL(session.latestQR);
-        res.send(`
-            <div style="text-align:center; margin-top:40px; background:#090d16; color:#f1f5f9; font-family:monospace; padding:30px; min-height:100vh;">
-                <h2 style="color:#38bdf8; text-shadow: 0 0 10px rgba(56,189,248,0.5);">NEXON - Scan WhatsApp QR Code</h2>
-                <p style="color:#94a3b8; margin:15px 0 25px 0;">Open WhatsApp &rarr; Linked Devices &rarr; Link a Device</p>
-                <div style="display:inline-block; padding:15px; background:#fff; border-radius:12px; box-shadow: 0 0 30px rgba(56,189,248,0.5);">
-                    <img src="${dataUrl}" alt="WhatsApp QR Code" style="width:320px; height:320px; display:block;" />
-                </div>
-                <p style="color:#34d399; margin-top:20px; font-size:0.85rem;">Page auto-refreshes every 10 seconds...</p>
-                <br><a href="/dashboard.html?userId=${userId}" style="color:#38bdf8;">&larr; Back to Dashboard</a>
-                <script>setTimeout(() => window.location.reload(), 10000);</script>
-            </div>
-        `);
-    } catch (err) {
-        res.status(500).send('Error generating graphical QR code');
-    }
+    const safeUid = encodeURIComponent(userId);
+    res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXON // WhatsApp QR Link</title>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: radial-gradient(circle at 15% 15%, rgba(99,102,241,0.3), transparent 45%),
+                        radial-gradient(circle at 85% 20%, rgba(16,185,129,0.22), transparent 45%),
+                        #04070f;
+            color: #f8fafc;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+        }
+        .card {
+            width: 100%;
+            max-width: 440px;
+            padding: 32px 26px;
+            border-radius: 28px;
+            text-align: center;
+            background: linear-gradient(145deg, rgba(255,255,255,0.11), rgba(15,23,44,0.68));
+            border: 1px solid rgba(255,255,255,0.18);
+            backdrop-filter: blur(26px) saturate(185%);
+            box-shadow: 0 30px 80px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.32);
+        }
+        h2 { margin: 0 0 8px; font-size: 1.4rem; color: #bae6fd; }
+        p { margin: 0 0 20px; font-size: 0.88rem; color: #cbd5e1; line-height: 1.5; }
+        .qr-frame {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 310px;
+            height: 310px;
+            padding: 14px;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 0 36px rgba(56,189,248,0.35);
+            margin-bottom: 18px;
+        }
+        .qr-frame img { width: 100%; height: 100%; display: block; border-radius: 10px; }
+        .loader { color: #0f172a; font-weight: 700; font-size: 0.92rem; padding: 16px; }
+        .status-pill {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            background: rgba(56,189,248,0.16);
+            color: #7dd3fc;
+            border: 1px solid rgba(125,211,252,0.35);
+            margin-bottom: 18px;
+        }
+        .back-link {
+            display: inline-block;
+            color: #93c5fd;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.88rem;
+        }
+        .back-link:hover { color: #ffffff; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>NEXON — Scan WhatsApp QR</h2>
+        <p>Open WhatsApp &rarr; Linked Devices &rarr; Link a Device</p>
+        <div class="qr-frame" id="qr-frame">
+            <div class="loader">⏳ Generating fresh QR code...</div>
+        </div>
+        <div class="status-pill" id="qr-status">Connecting to WhatsApp...</div><br>
+        <a class="back-link" href="/dashboard.html?userId=${safeUid}">&larr; Back to Dashboard</a>
+    </div>
+    <script>
+        const userId = ${JSON.stringify(userId)};
+        let lastQrRaw = '';
+        async function pollQr() {
+            try {
+                const res = await fetch('/api/qr-data?userId=' + encodeURIComponent(userId));
+                const data = await res.json();
+                const statusEl = document.getElementById('qr-status');
+                const frameEl = document.getElementById('qr-frame');
+
+                if (data.status === 'connected') {
+                    statusEl.textContent = '✅ WhatsApp Connected! Redirecting...';
+                    statusEl.style.color = '#34d399';
+                    frameEl.innerHTML = '<div class="loader" style="color:#059669;">✅ Linked Successfully!</div>';
+                    setTimeout(() => {
+                        window.location.href = '/dashboard.html?userId=' + encodeURIComponent(userId);
+                    }, 1200);
+                    return;
+                }
+
+                if (data.status === 'linking') {
+                    statusEl.textContent = '🔄 Finishing device handshake...';
+                } else if (data.qrDataUrl) {
+                    statusEl.textContent = '📱 Ready to scan (auto-updates live)';
+                    if (data.qrRaw !== lastQrRaw) {
+                        lastQrRaw = data.qrRaw;
+                        frameEl.innerHTML = '<img src="' + data.qrDataUrl + '" alt="WhatsApp QR Code" />';
+                    }
+                } else {
+                    statusEl.textContent = '⏳ Connecting to WhatsApp servers...';
+                }
+            } catch (e) {}
+            setTimeout(pollQr, 2500);
+        }
+        pollQr();
+    </script>
+</body>
+</html>`);
 });
 
 app.get('/api/status', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
     await loadUserConfigFromMongo(userId);
-    if (session.contactsMap.size === 0) await loadUserContactsFromMongo(userId);
-    if (session.batchesConfig.length === 0) await loadUserBatchesFromMongo(userId);
-    if (session.scheduledMessages.length === 0) await loadUserSchedulesFromMongo(userId);
+    if (!session.loaded.contacts) await loadUserContactsFromMongo(userId);
+    if (!session.loaded.batches) await loadUserBatchesFromMongo(userId);
+    if (!session.loaded.schedules) await loadUserSchedulesFromMongo(userId);
     res.json({
         enabled: session.isEnabled,
         status: session.status,
@@ -1188,19 +1814,22 @@ app.get('/api/status', async (req, res) => {
 app.get('/api/telegram-settings', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
-    if (!session.tgConfig?.chatId) {
-        await loadUserTelegramConfigFromMongo(userId);
-    }
+    await loadUserTelegramConfigFromMongo(userId);
     res.json(session.tgConfig);
 });
 
 app.post('/api/telegram-settings', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
-    const { chatId } = req.body;
-    if (chatId !== undefined) session.tgConfig.chatId = chatId.trim();
+    await loadUserTelegramConfigFromMongo(userId);
+    const { chatId, backupStatus, backupMedia } = req.body;
+    if (chatId !== undefined) {
+        session.tgConfig.chatId = chatId.toString().trim();
+    }
+    if (typeof backupStatus === 'boolean') session.tgConfig.backupStatus = backupStatus;
+    if (typeof backupMedia === 'boolean') session.tgConfig.backupMedia = backupMedia;
     await persistTelegramConfig(userId);
-    res.json({ status: 'Telegram Chat ID saved successfully! Backup is active.', tgConfig: session.tgConfig });
+    res.json({ status: 'Telegram & Backup toggles saved successfully!', tgConfig: session.tgConfig });
 });
 
 app.get('/api/config', async (req, res) => {
@@ -1232,7 +1861,7 @@ app.post('/api/config', async (req, res) => {
 app.get('/api/history', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
-    if (!session.messageHistory || session.messageHistory.length === 0) {
+    if (!session.loaded.history) {
         await loadUserHistoryFromMongo(userId);
     }
     res.json(session.messageHistory || []);
@@ -1241,10 +1870,38 @@ app.get('/api/history', async (req, res) => {
 app.get('/api/contacts', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
-    if (session.contactsMap.size === 0) {
+    if (!session.loaded.contacts) {
         await loadUserContactsFromMongo(userId);
     }
     res.json(Array.from(session.contactsMap.values()));
+});
+
+app.post('/api/contacts/add', async (req, res) => {
+    const userId = getCleanUserId(req);
+    const { name, phone } = req.body;
+    const session = getUserSessionState(userId);
+    try {
+        if (!session.loaded.contacts) {
+            await loadUserContactsFromMongo(userId);
+        }
+        if (!phone || !phone.toString().trim()) {
+            throw new Error('Phone number is required.');
+        }
+        const cleanName = (name && name.toString().trim()) ? name.toString().trim() : 'Unknown Contact';
+        const contactObj = formatJidAndName(phone.toString().trim(), cleanName);
+        if (!contactObj) {
+            throw new Error('Enter a valid phone number with at least 10 digits.');
+        }
+        session.contactsMap.set(contactObj.id, { id: contactObj.id, name: cleanName });
+        await persistContacts(userId);
+        res.json({
+            status: `Contact "${cleanName}" (${contactObj.id}) added to database!`,
+            contact: { id: contactObj.id, name: cleanName },
+            totalContacts: session.contactsMap.size
+        });
+    } catch (err) {
+        res.status(400).json({ status: err.message });
+    }
 });
 
 app.post('/api/contacts/update', async (req, res) => {
@@ -1252,6 +1909,7 @@ app.post('/api/contacts/update', async (req, res) => {
     const { id, name } = req.body;
     const session = getUserSessionState(userId);
     try {
+        if (!session.loaded.contacts) await loadUserContactsFromMongo(userId);
         if (session.contactsMap.has(id)) {
             const contact = session.contactsMap.get(id);
             contact.name = name;
@@ -1269,6 +1927,7 @@ app.delete('/api/contacts/:id', async (req, res) => {
     const id = decodeURIComponent(req.params.id);
     const session = getUserSessionState(userId);
     try {
+        if (!session.loaded.contacts) await loadUserContactsFromMongo(userId);
         if (session.contactsMap.has(id)) {
             session.contactsMap.delete(id);
             await persistContacts(userId);
@@ -1282,7 +1941,7 @@ app.delete('/api/contacts/:id', async (req, res) => {
 app.get('/api/batches', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
-    if (!session.batchesConfig || session.batchesConfig.length === 0) {
+    if (!session.loaded.batches) {
         await loadUserBatchesFromMongo(userId);
     }
     res.json(session.batchesConfig || []);
@@ -1306,7 +1965,7 @@ app.post('/api/batches', async (req, res) => {
 app.get('/api/schedule', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
-    if (session.scheduledMessages.length === 0) {
+    if (!session.loaded.schedules) {
         await loadUserSchedulesFromMongo(userId);
     }
     res.json(session.scheduledMessages || []);
@@ -1316,6 +1975,7 @@ app.post('/api/schedule', upload.array('mediaFiles', 10), async (req, res) => {
     try {
         const userId = getCleanUserId(req);
         const session = getUserSessionState(userId);
+        if (!session.loaded.schedules) await loadUserSchedulesFromMongo(userId);
         const { contactIds, directNumber, datetime, dateStr, timeStr, period, message, scheduleType, specialSlots } = req.body;
 
         let parsedContactIds = [];
@@ -1370,7 +2030,7 @@ app.post('/api/schedule', upload.array('mediaFiles', 10), async (req, res) => {
             }
 
             await persistSchedules(userId);
-            return res.json({ status: `${addedCount} Special Message(s) scheduled in IST (12-hour format with seconds) successfully!` });
+            return res.json({ status: `${addedCount} Special Message(s) scheduled in IST successfully!` });
         }
 
         const targetMs = parseIstDateTimeToMs(datetime || dateStr, timeStr, period);
@@ -1403,6 +2063,7 @@ app.delete('/api/schedule/:id', async (req, res) => {
     const session = getUserSessionState(userId);
     const id = req.params.id;
     try {
+        if (!session.loaded.schedules) await loadUserSchedulesFromMongo(userId);
         const targetSched = (session.scheduledMessages || []).find(s => s.id === id);
         if (targetSched && targetSched.mediaPaths) {
             cleanupScheduledMediaFiles(targetSched.mediaPaths);
@@ -1420,6 +2081,7 @@ app.post('/api/upload-vcf', async (req, res) => {
     const userId = getCleanUserId(req);
     const session = getUserSessionState(userId);
     try {
+        if (!session.loaded.contacts) await loadUserContactsFromMongo(userId);
         const { vcfData } = req.body;
         if (!vcfData) throw new Error('VCF data missing.');
         const cards = vcfData.split(/BEGIN:VCARD/i);
@@ -1458,7 +2120,7 @@ app.post('/api/upload-vcf', async (req, res) => {
     }
 });
 
-// --- AUTO-RESTORE SESSIONS, CONFIG, CONTACTS, BATCHES, HISTORY, SCHEDULES & TG CONFIG FROM MONGODB ---
+// --- AUTO-RESTORE REGISTERED SESSIONS & PER-USER DATA FROM MONGODB ---
 async function autoRestoreSessions() {
     try {
         const {
@@ -1504,12 +2166,26 @@ async function autoRestoreSessions() {
             armUpcomingSpecialTimersForUser(uid);
         }
 
-        if (sDocs.length > 0) {
-            for (const doc of sDocs) {
-                const userId = doc.userId;
-                console.log(`🔄 [Auto-Restore] Restoring WhatsApp session from MongoDB for user: ${userId}`);
+        // Only auto-restore WhatsApp sockets for users whose credentials are already registered
+        for (const doc of sDocs) {
+            const userId = doc?.userId;
+            if (!userId) continue;
+
+            let isRegistered = doc.registered === true;
+            if (!isRegistered && typeof doc.jsonStr === 'string') {
+                try {
+                    const parsed = JSON.parse(doc.jsonStr, BufferJSON.reviver);
+                    isRegistered = Boolean(parsed?.creds?.registered);
+                } catch (e) {}
+            }
+
+            if (isRegistered) {
+                console.log(`🔄 [Auto-Restore] Restoring registered WhatsApp session from MongoDB for user: ${userId}`);
                 getUserSessionState(userId);
                 startUserBot(userId);
+            } else {
+                // Clean up stale unregistered session docs so they never block future QR/Pair links
+                await sCol.deleteOne({ userId }).catch(() => {});
             }
         }
     } catch (err) {

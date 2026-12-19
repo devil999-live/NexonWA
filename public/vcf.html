@@ -2,269 +2,2424 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEXON // VCF Contact Ingestion</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NEXON // Contacts &amp; VCF Vault</title>
     <style>
+        /* =========================================================================
+           1. LIQUID GLASS DESIGN TOKENS & SYSTEM VARIABLES
+           ========================================================================= */
         :root {
-            --bg-obsidian: #06080e;
-            --bg-card: rgba(15, 21, 36, 0.9);
-            --bg-card-hover: rgba(21, 30, 52, 0.96);
-            --border-subtle: rgba(148, 163, 184, 0.14);
-            --border-indigo: rgba(99, 102, 241, 0.48);
+            --bg-void: #03060d;
+            --bg-deep: #070d1e;
+            --glass-base: rgba(15, 23, 44, 0.48);
+            --glass-elevated: rgba(22, 33, 62, 0.62);
+            --glass-hover: rgba(30, 44, 80, 0.72);
+            --glass-input: rgba(5, 9, 20, 0.68);
+            --glass-dock: rgba(9, 15, 32, 0.72);
+            --glass-border: rgba(255, 255, 255, 0.14);
+            --glass-border-strong: rgba(255, 255, 255, 0.26);
+            --glass-specular: rgba(255, 255, 255, 0.36);
+            --glass-inner-bottom: rgba(255, 255, 255, 0.06);
+
             --accent-indigo: #6366f1;
-            --accent-indigo-bright: #818cf8;
+            --accent-indigo-bright: #93c5fd;
+            --accent-cyan: #38bdf8;
             --accent-emerald: #10b981;
             --accent-emerald-bright: #34d399;
             --accent-gold: #f59e0b;
             --accent-gold-bright: #fbbf24;
             --accent-crimson: #ef4444;
+            --accent-crimson-bright: #fb7185;
+            --accent-violet: #a855f7;
+
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --shadow-deck: 0 24px 60px rgba(0, 0, 0, 0.78);
-            --shadow-indigo: 0 0 28px rgba(99, 102, 241, 0.25);
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --shadow-glass:
+                0 28px 72px rgba(0, 0, 0, 0.68),
+                0 0 36px rgba(99, 102, 241, 0.14),
+                inset 0 1px 0 var(--glass-specular),
+                inset 0 -1px 0 var(--glass-inner-bottom);
+            --shadow-glass-hover:
+                0 32px 84px rgba(2, 8, 22, 0.8),
+                0 0 40px rgba(56, 189, 248, 0.22),
+                inset 0 1px 0 rgba(255, 255, 255, 0.44);
+            --shadow-dock:
+                0 24px 66px rgba(0, 0, 0, 0.82),
+                0 0 34px rgba(56, 189, 248, 0.18),
+                inset 0 1px 0 rgba(255, 255, 255, 0.34);
+
+            --radius-panel: 30px;
+            --radius-card: 22px;
+            --radius-input: 14px;
+            --radius-pill: 999px;
+
             --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
             --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        /* =========================================================================
+           2. RESET & BASE CANVAS
+           ========================================================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            -webkit-text-size-adjust: 100%;
+        }
 
         body {
-            background-color: var(--bg-obsidian);
-            background-image:
-                radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.18), transparent 42%),
-                radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.12), transparent 42%),
-                linear-gradient(180deg, #06080e 0%, #090d18 60%, #06080e 100%);
+            background-color: var(--bg-void);
             color: var(--text-primary);
-            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
             min-height: 100vh;
-            padding: 32px 24px 60px;
+            padding: 26px 20px 124px;
             overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Ambient Aurora & Refractive Backdrop */
+        .ambient-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 14% 10%, rgba(99, 102, 241, 0.30), transparent 44%),
+                radial-gradient(circle at 86% 16%, rgba(16, 185, 129, 0.22), transparent 42%),
+                radial-gradient(circle at 52% 92%, rgba(56, 189, 248, 0.20), transparent 48%),
+                linear-gradient(165deg, #03060d 0%, #081024 52%, #040710 100%);
+        }
+
+        #aurora-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.48;
+        }
+
+        .ambient-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+            background-size: 46px 46px;
+            mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 50%, transparent 100%);
+        }
+
+        .liquid-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(92px);
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.5;
+            animation: driftOrb 18s ease-in-out infinite alternate;
+        }
+
+        .orb-1 {
+            width: 380px;
+            height: 380px;
+            top: -100px;
+            left: -70px;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.44), rgba(56, 189, 248, 0.14));
+        }
+
+        .orb-2 {
+            width: 340px;
+            height: 340px;
+            top: 22%;
+            right: -90px;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.12));
+            animation-delay: -6s;
+        }
+
+        .orb-3 {
+            width: 320px;
+            height: 320px;
+            bottom: -85px;
+            left: 28%;
+            background: radial-gradient(circle, rgba(168, 85, 247, 0.24), rgba(56, 189, 248, 0.16));
+            animation-delay: -11s;
+        }
+
+        @keyframes driftOrb {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            50% { transform: translate3d(26px, -20px, 0) scale(1.07); }
+            100% { transform: translate3d(-20px, 24px, 0) scale(0.95); }
         }
 
         @keyframes deckSlideUp {
-            from { opacity: 0; transform: translateY(18px); }
+            from { opacity: 0; transform: translateY(20px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
+        @keyframes panelReveal {
+            from { opacity: 0; transform: translateY(10px) scale(0.99); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
         @keyframes modalSpring {
-            from { opacity: 0; transform: scale(0.93) translateY(12px); }
+            from { opacity: 0; transform: scale(0.92) translateY(14px); }
             to { opacity: 1; transform: scale(1) translateY(0); }
         }
 
-        .wrapper { max-width: 860px; margin: 0 auto; animation: deckSlideUp 0.6s var(--ease-smooth) both; }
+        @keyframes pulsePing {
+            0% { transform: scale(1); opacity: 0.9; }
+            75% { transform: scale(2.25); opacity: 0; }
+            100% { transform: scale(2.25); opacity: 0; }
+        }
+
+        @keyframes shimmerSweep {
+            0% { transform: translateX(-140%) skewX(-20deg); }
+            100% { transform: translateX(280%) skewX(-20deg); }
+        }
+
+        @keyframes toastSlide {
+            from { opacity: 0; transform: translateX(28px) scale(0.96); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+
+        @keyframes spinLoader {
+            to { transform: rotate(360deg); }
+        }
+
+        /* =========================================================================
+           3. LIQUID GLASS PRIMITIVES
+           ========================================================================= */
+        .liquid-glass {
+            background: linear-gradient(
+                150deg,
+                rgba(255, 255, 255, 0.11) 0%,
+                rgba(16, 25, 48, 0.54) 44%,
+                rgba(8, 14, 30, 0.70) 100%
+            );
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(28px) saturate(190%);
+            -webkit-backdrop-filter: blur(28px) saturate(190%);
+            box-shadow: var(--shadow-glass);
+            position: relative;
+        }
+
+        .liquid-glass::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: radial-gradient(
+                440px circle at var(--mx, 50%) var(--my, 0%),
+                rgba(255, 255, 255, 0.12),
+                transparent 60%
+            );
+            opacity: 0;
+            transition: opacity 0.35s ease;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .liquid-glass:hover::after {
+            opacity: 1;
+        }
+
+        /* =========================================================================
+           4. PAGE SHELL, TOP NAVIGATION & HEADER
+           ========================================================================= */
+        .wrapper {
+            max-width: 1120px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 2;
+            animation: deckSlideUp 0.65s var(--ease-smooth) both;
+        }
+
+        .top-nav-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
 
         .back-btn {
-            display: inline-flex; align-items: center; gap: 8px;
-            color: var(--accent-indigo-bright); text-decoration: none;
-            font-size: 0.86rem; font-weight: 600; margin-bottom: 18px;
-            padding: 8px 14px; border-radius: 10px;
-            background: rgba(15, 21, 36, 0.75); border: 1px solid var(--border-subtle);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent-indigo-bright);
+            text-decoration: none;
+            font-size: 0.84rem;
+            font-weight: 700;
+            padding: 9px 16px;
+            border-radius: 14px;
+            background: rgba(16, 24, 46, 0.56);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(18px);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 20px rgba(0, 0, 0, 0.35);
             transition: all 0.25s var(--ease-smooth);
         }
+
         .back-btn:hover {
-            color: #fff; border-color: var(--border-indigo);
-            transform: translateX(-3px); box-shadow: var(--shadow-indigo);
+            color: #ffffff;
+            border-color: rgba(147, 197, 253, 0.55);
+            transform: translateX(-3px);
+            box-shadow: var(--shadow-glass-hover);
         }
 
-        .panel {
-            background: var(--bg-card); border: 1px solid var(--border-subtle);
-            border-radius: 20px; padding: 34px;
-            box-shadow: var(--shadow-deck), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-            backdrop-filter: blur(16px); position: relative; overflow: hidden;
+        .user-context-pills {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
         }
-        .panel::before {
-            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-emerald));
+
+        .context-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 13px;
+            border-radius: var(--radius-pill);
+            background: rgba(8, 13, 28, 0.64);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(16px);
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .context-pill strong {
+            color: var(--accent-emerald-bright);
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+        }
+
+        /* =========================================================================
+           5. MAIN LIQUID GLASS VAULT PANEL + TOP DYNAMIC NOTCH
+           ========================================================================= */
+        .main-vault-panel {
+            border-radius: var(--radius-panel);
+            padding: 46px 32px 32px;
+            overflow: hidden;
+            margin-bottom: 22px;
+        }
+
+        .main-vault-panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 34%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+            animation: shimmerSweep 9s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .panel-inner {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Top Dynamic Notch Island */
+        .top-notch-island {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            min-width: 260px;
+            height: 30px;
+            padding: 0 20px;
+            border-bottom-left-radius: 18px;
+            border-bottom-right-radius: 18px;
+            background: rgba(3, 6, 14, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-top: none;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            z-index: 4;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            white-space: nowrap;
+        }
+
+        .notch-dot-wrap {
+            position: relative;
+            width: 8px;
+            height: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .notch-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 10px var(--accent-emerald-bright);
+        }
+
+        .notch-dot::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            animation: pulsePing 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+
+        .hero-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 18px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
         }
 
         .eyebrow {
-            font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
-            text-transform: uppercase; color: var(--accent-indigo-bright); margin-bottom: 6px;
-        }
-        h2 { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 22px; }
-
-        .form-group { margin-bottom: 22px; }
-        label {
-            display: block; font-size: 0.78rem; font-weight: 700;
-            letter-spacing: 0.08em; text-transform: uppercase;
-            color: var(--text-secondary); margin-bottom: 10px;
-        }
-
-        .file-upload-box {
-            border: 2px dashed rgba(99, 102, 241, 0.45);
-            background: linear-gradient(145deg, rgba(12, 17, 30, 0.92), rgba(7, 10, 18, 0.96));
-            padding: 26px 20px; border-radius: 16px; text-align: center; cursor: pointer;
-            transition: all 0.3s var(--ease-smooth);
-        }
-        .file-upload-box:hover {
-            border-color: var(--accent-emerald-bright);
-            background: rgba(16, 185, 129, 0.06);
-            transform: translateY(-2px);
-            box-shadow: 0 12px 30px rgba(16, 185, 129, 0.16);
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            padding: 5px 12px;
+            border-radius: var(--radius-pill);
+            margin-bottom: 10px;
         }
 
-        input[type="text"] {
-            width: 100%; background: rgba(6, 8, 14, 0.92);
-            border: 1px solid var(--border-subtle); padding: 12px 15px;
-            color: var(--text-primary); border-radius: 11px; font-size: 0.9rem; outline: none;
-            transition: border-color 0.25s ease, box-shadow 0.25s ease;
-        }
-        input[type="text"]:focus {
-            border-color: var(--accent-indigo-bright);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+        h1.page-title {
+            font-size: clamp(1.48rem, 2.8vw, 2.05rem);
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            background: linear-gradient(120deg, #ffffff 10%, #bae6fd 55%, #6ee7b7 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
 
-        .btn {
-            background: linear-gradient(135deg, var(--accent-indigo), #4f46e5);
-            color: #fff; border: 1px solid rgba(129, 140, 248, 0.45);
-            padding: 12px 20px; font-weight: 700; border-radius: 12px; cursor: pointer;
-            letter-spacing: 0.04em; font-size: 0.85rem;
-            box-shadow: 0 8px 22px rgba(99, 102, 241, 0.28);
+        .page-subtitle {
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+            margin-top: 6px;
+            line-height: 1.5;
+        }
+
+        .header-quick-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        /* =========================================================================
+           6. KPI STATS RIBBON (4 LIQUID GLASS METRICS)
+           ========================================================================= */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(10, 16, 34, 0.62));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            padding: 16px 18px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 26px rgba(0, 0, 0, 0.34);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.28s var(--ease-spring), border-color 0.25s ease;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 48px;
+            height: 4px;
+            border-bottom-left-radius: 6px;
+            border-bottom-right-radius: 6px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald-bright));
+            opacity: 0.78;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(147, 197, 253, 0.45);
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .stat-value {
+            font-size: 1.65rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+            line-height: 1.1;
+        }
+
+        .stat-meta {
+            font-size: 0.72rem;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        /* =========================================================================
+           7. SEGMENTED WORKSPACE TABS
+           ========================================================================= */
+        .workspace-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            padding: 6px;
+            border-radius: 18px;
+            background: rgba(4, 8, 18, 0.62);
+            border: 1px solid var(--glass-border);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
+            margin-bottom: 24px;
+        }
+
+        .workspace-tab {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            padding: 11px 14px;
+            border-radius: 13px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
             transition: all 0.28s var(--ease-smooth);
         }
-        .btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(99, 102, 241, 0.42); }
-        .btn:active { transform: translateY(0) scale(0.98); }
+
+        .workspace-tab:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .workspace-tab.active {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.36), rgba(16, 185, 129, 0.22));
+            color: #ffffff;
+            border-color: rgba(147, 197, 253, 0.5);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+
+        .workspace-pane {
+            display: none;
+        }
+
+        .workspace-pane.active {
+            display: block;
+            animation: panelReveal 0.36s var(--ease-smooth) both;
+        }
+
+        /* =========================================================================
+           8. FORMS, INPUTS, BUTTONS & NOTCHED SUB-CARDS
+           ========================================================================= */
+        .sub-glass-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(8, 14, 28, 0.68));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: var(--radius-card);
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 32px rgba(0, 0, 0, 0.38);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sub-glass-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 68px;
+            height: 5px;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+            background: linear-gradient(90deg, rgba(147, 197, 253, 0.72), rgba(52, 211, 153, 0.75));
+            opacity: 0.72;
+        }
+
+        .card-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .card-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card-hint {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+        }
+
+        label.field-label {
+            display: block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        input[type="text"],
+        input[type="tel"],
+        select,
+        textarea {
+            width: 100%;
+            background: var(--glass-input);
+            border: 1px solid var(--glass-border);
+            padding: 12px 15px;
+            color: var(--text-primary);
+            border-radius: var(--radius-input);
+            font-size: 0.9rem;
+            font-family: inherit;
+            outline: none;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 118px;
+            line-height: 1.5;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.84rem;
+        }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            border-color: var(--accent-indigo-bright);
+            background: rgba(7, 12, 26, 0.86);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.24);
+        }
+
+        .manual-add-grid {
+            display: grid;
+            grid-template-columns: 1.1fr 125px 1.2fr auto;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .live-preview-strip {
+            margin-top: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 10px 14px;
+            border-radius: 12px;
+            background: rgba(4, 8, 18, 0.56);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .live-preview-strip code {
+            color: var(--accent-cyan);
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.8rem;
+        }
+
+        .dup-badge {
+            padding: 3px 10px;
+            border-radius: var(--radius-pill);
+            font-size: 0.72rem;
+            font-weight: 700;
+            display: none;
+        }
+
+        .dup-badge.warn {
+            display: inline-flex;
+            background: rgba(245, 158, 11, 0.16);
+            color: var(--accent-gold-bright);
+            border: 1px solid rgba(251, 191, 36, 0.42);
+        }
+
+        .dup-badge.ok {
+            display: inline-flex;
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--accent-emerald-bright);
+            border: 1px solid rgba(52, 211, 153, 0.38);
+        }
+
+        /* Drag & Drop VCF Upload Zone */
+        .file-upload-box {
+            border: 2px dashed rgba(147, 197, 253, 0.4);
+            background: linear-gradient(145deg, rgba(14, 22, 42, 0.62), rgba(5, 9, 20, 0.74));
+            padding: 30px 22px;
+            border-radius: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s var(--ease-smooth);
+            position: relative;
+        }
+
+        .file-upload-box:hover,
+        .file-upload-box.drag-active {
+            border-color: var(--accent-emerald-bright);
+            background: linear-gradient(145deg, rgba(16, 185, 129, 0.14), rgba(10, 18, 36, 0.8));
+            transform: translateY(-2px);
+            box-shadow: 0 14px 36px rgba(16, 185, 129, 0.2);
+        }
+
+        .upload-icon-circle {
+            width: 54px;
+            height: 54px;
+            border-radius: 18px;
+            margin: 0 auto 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            background: rgba(99, 102, 241, 0.18);
+            border: 1px solid rgba(147, 197, 253, 0.38);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        }
+
+        .vcf-preview-box {
+            display: none;
+            margin-top: 16px;
+            padding: 16px;
+            border-radius: 16px;
+            background: rgba(4, 8, 18, 0.66);
+            border: 1px solid rgba(52, 211, 153, 0.32);
+            animation: panelReveal 0.3s var(--ease-smooth) both;
+        }
+
+        .vcf-preview-box.visible {
+            display: block;
+        }
+
+        .preview-summary-pills {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .mini-pill {
+            padding: 4px 11px;
+            border-radius: var(--radius-pill);
+            font-size: 0.74rem;
+            font-weight: 700;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: var(--text-secondary);
+        }
+
+        .mini-pill.green {
+            background: rgba(16, 185, 129, 0.16);
+            border-color: rgba(52, 211, 153, 0.4);
+            color: var(--accent-emerald-bright);
+        }
+
+        .mini-pill.gold {
+            background: rgba(245, 158, 11, 0.16);
+            border-color: rgba(251, 191, 36, 0.4);
+            color: var(--accent-gold-bright);
+        }
+
+        .preview-mini-list {
+            max-height: 170px;
+            overflow-y: auto;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(3, 6, 14, 0.65);
+        }
+
+        .preview-mini-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            font-size: 0.78rem;
+        }
+
+        .preview-mini-row:last-child {
+            border-bottom: none;
+        }
+
+        /* Progress Bar */
+        .progress-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.09);
+            overflow: hidden;
+            margin-top: 14px;
+            display: none;
+        }
+
+        .progress-track.active {
+            display: block;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-cyan), var(--accent-emerald-bright));
+            transition: width 0.25s ease;
+        }
+
+        /* Buttons */
+        .btn {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.82), rgba(56, 189, 248, 0.56));
+            color: #ffffff;
+            border: 1px solid rgba(147, 197, 253, 0.5);
+            padding: 12px 18px;
+            font-weight: 700;
+            border-radius: 14px;
+            cursor: pointer;
+            letter-spacing: 0.03em;
+            font-size: 0.84rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            backdrop-filter: blur(14px);
+            box-shadow: 0 8px 22px rgba(99, 102, 241, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transition: transform 0.26s var(--ease-spring), box-shadow 0.26s ease, opacity 0.2s ease;
+            white-space: nowrap;
+            text-decoration: none;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(99, 102, 241, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.44);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(0) scale(0.97);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
 
         .btn-alt {
-            background: linear-gradient(135deg, var(--accent-emerald), #059669);
-            color: #05110d; border-color: rgba(52, 211, 153, 0.55);
-            box-shadow: 0 8px 22px rgba(16, 185, 129, 0.26);
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.9), rgba(5, 150, 105, 0.86));
+            color: #04130d;
+            border-color: rgba(110, 231, 183, 0.62);
+            box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.42);
         }
-        .btn-alt:hover { box-shadow: 0 12px 28px rgba(16, 185, 129, 0.42); }
+
+        .btn-alt:hover:not(:disabled) {
+            box-shadow: 0 12px 28px rgba(16, 185, 129, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        }
 
         .btn-warning {
-            background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.16));
-            color: var(--accent-gold-bright); border-color: rgba(245, 158, 11, 0.5);
-            box-shadow: 0 8px 22px rgba(245, 158, 11, 0.18);
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(217, 119, 6, 0.16));
+            color: var(--accent-gold-bright);
+            border-color: rgba(251, 191, 36, 0.46);
+            box-shadow: 0 8px 22px rgba(245, 158, 11, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.26);
         }
-        .btn-warning:hover { background: linear-gradient(135deg, rgba(245, 158, 11, 0.34), rgba(217, 119, 6, 0.24)); }
+
+        .btn-warning:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.38), rgba(217, 119, 6, 0.24));
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.82), rgba(190, 18, 60, 0.82));
+            color: #ffffff;
+            border-color: rgba(251, 113, 133, 0.5);
+            box-shadow: 0 8px 22px rgba(239, 68, 68, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        }
+
+        .btn-ghost {
+            background: rgba(255, 255, 255, 0.07);
+            color: var(--text-primary);
+            border-color: rgba(255, 255, 255, 0.16);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        }
+
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .btn-sm {
+            padding: 7px 12px;
+            font-size: 0.75rem;
+            border-radius: 10px;
+        }
+
+        .btn-xs {
+            padding: 6px 10px;
+            font-size: 0.72rem;
+            border-radius: 9px;
+        }
+
+        .status-banner {
+            margin-top: 14px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            min-height: 20px;
+            border-radius: 12px;
+            transition: all 0.25s ease;
+        }
+
+        .status-banner.success {
+            color: var(--accent-emerald-bright);
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.36);
+            padding: 11px 14px;
+        }
+
+        .status-banner.error {
+            color: #fda4af;
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.36);
+            padding: 11px 14px;
+        }
+
+        /* =========================================================================
+           9. INLINE CONTACT DIRECTORY, A-Z BAR, SORTING & BULK TOOLS
+           ========================================================================= */
+        .directory-toolbar {
+            display: grid;
+            grid-template-columns: 1.6fr 190px auto;
+            gap: 10px;
+            margin-bottom: 14px;
+            align-items: center;
+        }
+
+        .alpha-bar {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .alpha-chip {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            color: var(--text-muted);
+            padding: 4px 9px;
+            border-radius: 8px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .alpha-chip:hover,
+        .alpha-chip.active {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(56, 189, 248, 0.28));
+            border-color: rgba(147, 197, 253, 0.52);
+            color: #ffffff;
+        }
+
+        .bulk-bar {
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 11px 15px;
+            border-radius: 14px;
+            margin-bottom: 12px;
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.38);
+            font-size: 0.8rem;
+            animation: panelReveal 0.25s ease both;
+        }
+
+        .bulk-bar.visible {
+            display: flex;
+        }
 
         .contact-list-box {
-            max-height: 360px; overflow-y: auto; border: 1px solid var(--border-subtle);
-            border-radius: 14px; background: rgba(6, 8, 14, 0.88); padding: 8px; margin-top: 14px;
+            max-height: 460px;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 18px;
+            background: rgba(4, 8, 18, 0.68);
+            padding: 8px;
         }
-        .db-contact-row {
-            display: flex; align-items: center; justify-content: space-between;
-            padding: 10px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-            font-size: 0.85rem; gap: 12px; transition: background 0.2s ease;
-        }
-        .db-contact-row:hover { background: rgba(99, 102, 241, 0.08); }
 
-        .modal {
-            display: none; position: fixed; inset: 0;
-            background: rgba(3, 5, 10, 0.82); backdrop-filter: blur(8px);
-            z-index: 1000; justify-content: center; align-items: center; padding: 20px;
+        .db-contact-row {
+            display: grid;
+            grid-template-columns: 28px 36px 1.2fr 1fr auto;
+            align-items: center;
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            font-size: 0.84rem;
+            gap: 10px;
+            border-radius: 12px;
+            transition: background 0.2s ease;
         }
+
+        .db-contact-row:hover {
+            background: rgba(99, 102, 241, 0.12);
+        }
+
+        .db-contact-row:last-child {
+            border-bottom: none;
+        }
+
+        .contact-avatar {
+            width: 34px;
+            height: 34px;
+            border-radius: 11px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.65), rgba(16, 185, 129, 0.55));
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            flex-shrink: 0;
+        }
+
+        .contact-phone-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .contact-phone-code {
+            color: var(--accent-indigo-bright);
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.8rem;
+            word-break: break-all;
+        }
+
+        .contact-jid-sub {
+            color: var(--text-dim);
+            font-size: 0.68rem;
+            font-family: monospace;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .row-actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .row-checkbox {
+            width: 17px;
+            height: 17px;
+            accent-color: var(--accent-indigo);
+            cursor: pointer;
+        }
+
+        .pagination-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 14px;
+            flex-wrap: wrap;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        /* Export & Utilities Grid */
+        .tools-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .tool-tile {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(9, 15, 32, 0.65));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            transition: transform 0.28s var(--ease-spring), border-color 0.25s ease;
+        }
+
+        .tool-tile:hover {
+            transform: translateY(-3px);
+            border-color: rgba(147, 197, 253, 0.45);
+        }
+
+        .tool-tile h4 {
+            font-size: 0.92rem;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .tool-tile p {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            line-height: 1.48;
+        }
+
+        /* =========================================================================
+           10. LIQUID GLASS CONTACTS MODAL (PRESERVED & UPGRADED)
+           ========================================================================= */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(3, 6, 14, 0.74);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
         .modal-content {
-            background: linear-gradient(150deg, rgba(17, 24, 43, 0.98), rgba(8, 12, 22, 0.99));
-            border: 1px solid var(--border-indigo); width: 100%; max-width: 660px;
-            border-radius: 20px; padding: 28px;
-            box-shadow: var(--shadow-deck), var(--shadow-indigo);
-            max-height: 85vh; display: flex; flex-direction: column;
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(14, 21, 42, 0.86));
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            width: 100%;
+            max-width: 780px;
+            border-radius: 26px;
+            padding: 28px;
+            box-shadow: var(--shadow-glass-hover);
+            backdrop-filter: blur(28px) saturate(185%);
+            -webkit-backdrop-filter: blur(28px) saturate(185%);
+            max-height: 86vh;
+            display: flex;
+            flex-direction: column;
             animation: modalSpring 0.35s var(--ease-spring) both;
         }
+
         .modal-header {
-            display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 16px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 12px;
-        }
-        .modal-header h3 { color: var(--accent-indigo-bright); font-size: 1.15rem; }
-        .close-btn {
-            background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.35);
-            color: #fca5a5; width: 32px; height: 32px; border-radius: 8px;
-            font-size: 1rem; cursor: pointer; font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            padding-bottom: 12px;
         }
 
-        /* Mobile Device Adaptation */
-        @media (max-width: 640px), (pointer: coarse) {
+        .modal-header h3 {
+            color: #bae6fd;
+            font-size: 1.15rem;
+        }
+
+        .close-btn {
+            background: rgba(239, 68, 68, 0.18);
+            border: 1px solid rgba(248, 113, 113, 0.4);
+            color: #fda4af;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 700;
+            transition: all 0.2s ease;
+        }
+
+        .close-btn:hover {
+            background: rgba(239, 68, 68, 0.35);
+            color: #ffffff;
+        }
+
+        /* =========================================================================
+           11. FLOATING LIQUID GLASS NOTCH DOCK (7-ITEM MODULE SWITCHER)
+           ========================================================================= */
+        .notch-dock-wrapper {
+            position: fixed;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 60;
+            width: min(740px, calc(100vw - 20px));
+        }
+
+        .notch-dock {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            padding: 14px 8px 9px;
+            border-radius: 26px;
+            background: linear-gradient(
+                160deg,
+                rgba(255, 255, 255, 0.13) 0%,
+                rgba(13, 21, 42, 0.74) 50%,
+                rgba(6, 11, 25, 0.88) 100%
+            );
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(30px) saturate(200%);
+            -webkit-backdrop-filter: blur(30px) saturate(200%);
+            box-shadow: var(--shadow-dock);
+        }
+
+        .notch-dock::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 96px;
+            height: 6px;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+            background: linear-gradient(90deg, var(--accent-indigo-bright), var(--accent-emerald-bright));
+            box-shadow: 0 2px 12px rgba(56, 189, 248, 0.5);
+            opacity: 0.9;
+        }
+
+        .dock-link {
+            text-decoration: none;
+            border: 1px solid transparent;
+            border-radius: 16px;
+            padding: 8px 4px;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: transform 0.26s var(--ease-spring), background 0.24s ease, border-color 0.24s ease, color 0.24s ease;
+            position: relative;
+        }
+
+        .dock-link:hover {
+            color: #ffffff;
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .dock-link.active {
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(16, 185, 129, 0.24));
+            border-color: rgba(147, 197, 253, 0.5);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transform: translateY(-2px);
+        }
+
+        .dock-link.active::after {
+            content: '';
+            position: absolute;
+            bottom: 3px;
+            width: 18px;
+            height: 3px;
+            border-radius: 999px;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 8px var(--accent-emerald-bright);
+        }
+
+        .dock-icon {
+            font-size: 1.02rem;
+            line-height: 1;
+        }
+
+        .dock-label {
+            font-size: 0.62rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        /* =========================================================================
+           12. TOAST STACK & SPINNER
+           ========================================================================= */
+        .toast-stack {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1500;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 350px;
+        }
+
+        .toast-item {
+            background: rgba(13, 21, 42, 0.86);
+            backdrop-filter: blur(22px) saturate(185%);
+            -webkit-backdrop-filter: blur(22px) saturate(185%);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-left: 4px solid var(--accent-emerald-bright);
+            color: var(--text-primary);
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 0.8rem;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            animation: toastSlide 0.28s var(--ease-smooth) both;
+        }
+
+        .toast-item.error {
+            border-left-color: var(--accent-crimson-bright);
+        }
+
+        .spinner {
+            width: 14px;
+            height: 14px;
+            border: 2px solid currentColor;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spinLoader 0.75s linear infinite;
+            display: inline-block;
+        }
+
+        /* =========================================================================
+           13. RESPONSIVE BREAKPOINTS
+           ========================================================================= */
+        @media (max-width: 960px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .manual-add-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .tools-grid {
+                grid-template-columns: 1fr;
+            }
+            .directory-toolbar {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 680px) {
             body {
-                padding: 16px 12px 44px;
-                -webkit-tap-highlight-color: transparent;
+                padding: 16px 12px 112px;
             }
-            .wrapper {
-                width: 100%;
+            .main-vault-panel {
+                padding: 44px 16px 22px;
+                border-radius: 24px;
             }
-            .panel {
-                padding: 20px 16px;
-                border-radius: 16px;
+            .stats-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
             }
-            h2 {
-                font-size: 1.3rem;
+            .workspace-tabs {
+                grid-template-columns: 1fr;
+            }
+            .manual-add-grid {
+                grid-template-columns: 1fr;
             }
             .db-contact-row {
-                flex-direction: column;
-                align-items: stretch;
+                grid-template-columns: 24px 1fr;
                 gap: 8px;
             }
-            .db-contact-row input[type="text"] {
-                width: 100% !important;
+            .contact-avatar {
+                display: none;
             }
-            button, a.btn, a.back-btn, a.back-link, input, select, textarea {
+            .row-actions {
+                grid-column: span 2;
+                justify-content: flex-start;
+            }
+            .dock-label {
+                display: none;
+            }
+            .dock-icon {
+                font-size: 1.15rem;
+            }
+            button, a.btn, input, select {
                 min-height: 44px;
             }
         }
     </style>
 </head>
 <body>
+    <!-- Ambient Liquid Glass Backdrop -->
+    <div class="ambient-canvas"></div>
+    <canvas id="aurora-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-grid"></div>
+    <div class="liquid-orb orb-1"></div>
+    <div class="liquid-orb orb-2"></div>
+    <div class="liquid-orb orb-3"></div>
+
+    <!-- Floating Toast Stack -->
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
     <div class="wrapper">
-        <a href="dashboard.html" id="back-dashboard" class="back-btn">← Back to Hub</a>
-        <div class="panel">
-            <div class="eyebrow">Contact Vault & Parser</div>
-            <h2>.VCF Contact Ingestion & Manager</h2>
-            <div class="form-group">
-                <label>Upload Phone vCard (.vcf) File:</label>
-                <div class="file-upload-box" onclick="document.getElementById('vcf-file-input').click()">
-                    <p style="font-size: 0.95rem; color: var(--accent-indigo-bright); font-weight: 700;" id="file-label-text">📂 Click to browse computer for .vcf file</p>
-                    <input type="file" id="vcf-file-input" accept=".vcf" style="display: none;">
+        <div class="top-nav-row">
+            <a href="dashboard.html" id="back-dashboard" class="back-btn">&larr; Back to Hub</a>
+            <div class="user-context-pills">
+                <span class="context-pill">🔐 Isolated Vault: <strong id="vault-uid-chip">Loading...</strong></span>
+                <span class="context-pill">🕒 Sync: <strong id="last-sync-time">--:--</strong></span>
+            </div>
+        </div>
+
+        <section class="main-vault-panel liquid-glass" id="main-vault-panel">
+            <!-- Top Dynamic Status Notch -->
+            <div class="top-notch-island">
+                <span class="notch-dot-wrap"><span class="notch-dot"></span></span>
+                <span id="notch-status-text">Contact Vault &bull; 0 Saved</span>
+            </div>
+
+            <div class="panel-inner">
+                <div class="hero-header">
+                    <div>
+                        <div class="eyebrow">📂 Module 01 &bull; Per-User MongoDB Vault</div>
+                        <h1 class="page-title">Contacts &amp; .VCF Upload Manager</h1>
+                        <p class="page-subtitle">Add individual contacts, drag-and-drop phone vCard (.vcf) backups, search your private directory, or export anytime.</p>
+                    </div>
+                    <div class="header-quick-actions">
+                        <button type="button" class="btn btn-warning btn-sm" onclick="openContactsModal()">👁️ Modal View (<span id="count-badge">0</span>)</button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="loadContacts(true)">🔄 Sync</button>
+                    </div>
+                </div>
+
+                <!-- 4 KPI Stats Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Total Contacts</div>
+                        <div class="stat-value" id="kpi-total">0</div>
+                        <div class="stat-meta">Private to your User ID</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">India (+91)</div>
+                        <div class="stat-value" id="kpi-india">0</div>
+                        <div class="stat-meta">Domestic WhatsApp JIDs</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">International</div>
+                        <div class="stat-value" id="kpi-intl">0</div>
+                        <div class="stat-meta">Global country prefixes</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Unnamed / Generic</div>
+                        <div class="stat-value" id="kpi-unnamed">0</div>
+                        <div class="stat-meta">Ready to rename cleanly</div>
+                    </div>
+                </div>
+
+                <!-- Segmented Workspace Tabs -->
+                <div class="workspace-tabs" role="tablist">
+                    <button type="button" class="workspace-tab active" id="tab-import" onclick="switchWorkspaceTab('import', this)">
+                        <span>📥</span><span>Add &amp; Upload .VCF</span>
+                    </button>
+                    <button type="button" class="workspace-tab" id="tab-directory" onclick="switchWorkspaceTab('directory', this)">
+                        <span>📇</span><span>Live Directory (<span id="tab-dir-count">0</span>)</span>
+                    </button>
+                    <button type="button" class="workspace-tab" id="tab-tools" onclick="switchWorkspaceTab('tools', this)">
+                        <span>🧰</span><span>Bulk Paste &amp; Export</span>
+                    </button>
+                </div>
+
+                <!-- ===============================================================
+                     PANE 1: SINGLE MANUAL ADD + DRAG-AND-DROP VCF UPLOAD
+                     =============================================================== -->
+                <div class="workspace-pane active" id="pane-import">
+                    <!-- Manual Single Contact Card -->
+                    <div class="sub-glass-card">
+                        <div class="card-header-row">
+                            <div class="card-title">➕ Quick Add Single Contact</div>
+                            <span class="card-hint">Saved straight to your personal MongoDB vault</span>
+                        </div>
+
+                        <div class="manual-add-grid">
+                            <div>
+                                <label class="field-label" for="manual-contact-name">Contact Name</label>
+                                <input type="text" id="manual-contact-name" placeholder="e.g. Rahul Sharma" oninput="updateManualPreview()">
+                            </div>
+                            <div>
+                                <label class="field-label" for="manual-country-code">Prefix</label>
+                                <select id="manual-country-code" onchange="updateManualPreview()">
+                                    <option value="91" selected>🇮🇳 +91</option>
+                                    <option value="1">🇺🇸 +1</option>
+                                    <option value="44">🇬🇧 +44</option>
+                                    <option value="971">🇦🇪 +971</option>
+                                    <option value="61">🇦🇺 +61</option>
+                                    <option value="49">🇩🇪 +49</option>
+                                    <option value="">Raw</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label" for="manual-contact-phone">Phone Number</label>
+                                <input type="tel" id="manual-contact-phone" placeholder="9876543210" oninput="updateManualPreview()" onkeydown="if(event.key==='Enter') addSingleManualContact()">
+                            </div>
+                            <div>
+                                <button type="button" class="btn" id="manual-save-btn" onclick="addSingleManualContact()">Save Contact</button>
+                            </div>
+                        </div>
+
+                        <div class="live-preview-strip">
+                            <span>Formatted JID: <code id="manual-jid-preview">Enter a 10+ digit number...</code></span>
+                            <span class="dup-badge" id="manual-dup-badge"></span>
+                        </div>
+                    </div>
+
+                    <!-- Bulk .VCF Upload Card -->
+                    <div class="sub-glass-card">
+                        <div class="card-header-row">
+                            <div class="card-title">📂 Bulk Upload Phone vCard (.vcf)</div>
+                            <span class="card-hint">Supports Google Contacts, Android &amp; iOS .vcf exports</span>
+                        </div>
+
+                        <div class="file-upload-box" id="vcf-drop-zone" onclick="document.getElementById('vcf-file-input').click()">
+                            <div class="upload-icon-circle">📄</div>
+                            <p style="font-size: 0.96rem; color: #bae6fd; font-weight: 700; margin-bottom: 5px;" id="file-label-text">
+                                Drag &amp; Drop your .vcf file here, or click to browse
+                            </p>
+                            <p style="font-size: 0.78rem; color: var(--text-muted);" id="file-sub-text">
+                                Instant browser pre-scan shows contact counts before uploading to MongoDB
+                            </p>
+                            <input type="file" id="vcf-file-input" accept=".vcf,text/vcard,text/x-vcard" style="display: none;">
+                        </div>
+
+                        <!-- Live Pre-Upload vCard Analysis Preview -->
+                        <div class="vcf-preview-box" id="vcf-preview-box">
+                            <div class="preview-summary-pills" id="vcf-preview-pills"></div>
+                            <div class="preview-mini-list" id="vcf-preview-list"></div>
+                        </div>
+
+                        <div class="progress-track" id="vcf-progress-track">
+                            <div class="progress-fill" id="vcf-progress-fill"></div>
+                        </div>
+
+                        <div style="display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-alt" id="upload-vcf-btn" onclick="uploadVcfFile()">🚀 Upload &amp; Parse .VCF</button>
+                            <button type="button" class="btn btn-ghost" onclick="clearSelectedVcf()">✖ Clear Selection</button>
+                            <button type="button" class="btn btn-warning" onclick="switchWorkspaceTab('directory', document.getElementById('tab-directory'))">📇 Open Live Directory</button>
+                        </div>
+
+                        <div id="vcf-upload-status" class="status-banner"></div>
+                    </div>
+                </div>
+
+                <!-- ===============================================================
+                     PANE 2: LIVE INLINE DIRECTORY & BULK MANAGER
+                     =============================================================== -->
+                <div class="workspace-pane" id="pane-directory">
+                    <div class="sub-glass-card">
+                        <div class="card-header-row">
+                            <div class="card-title">📇 Saved Contacts Directory</div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button type="button" class="btn btn-ghost btn-sm" onclick="toggleSelectVisible()">☑️ Select Visible</button>
+                                <button type="button" class="btn btn-alt btn-sm" onclick="exportContactsAsVcf()">⬇️ Export .VCF</button>
+                            </div>
+                        </div>
+
+                        <div class="directory-toolbar">
+                            <input type="text" id="inline-contact-search" placeholder="Search by name or phone number..." oninput="resetAndRenderDirectory()">
+                            <select id="directory-sort" onchange="resetAndRenderDirectory()">
+                                <option value="name_asc">Sort: Name (A &rarr; Z)</option>
+                                <option value="name_desc">Sort: Name (Z &rarr; A)</option>
+                                <option value="phone_asc">Sort: Phone Number</option>
+                                <option value="unnamed_first">Sort: Unnamed First</option>
+                            </select>
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="clearDirectoryFilters()">Reset</button>
+                        </div>
+
+                        <!-- A-Z Quick Filter Bar -->
+                        <div class="alpha-bar" id="alpha-bar"></div>
+
+                        <!-- Bulk Delete Action Bar -->
+                        <div class="bulk-bar" id="bulk-bar">
+                            <span><strong id="bulk-count">0</strong> contact(s) selected</span>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" class="btn btn-ghost btn-xs" onclick="clearSelection()">Cancel</button>
+                                <button type="button" class="btn btn-danger btn-xs" id="bulk-delete-btn" onclick="deleteSelectedContacts()">🗑️ Delete Selected</button>
+                            </div>
+                        </div>
+
+                        <div class="contact-list-box" id="inline-contacts-list">
+                            <div style="padding: 26px; text-align: center; color: var(--text-muted);">Loading contacts...</div>
+                        </div>
+
+                        <div class="pagination-bar">
+                            <span id="directory-range-label">Showing 0 contacts</span>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" class="btn btn-ghost btn-xs" id="prev-page-btn" onclick="changeDirPage(-1)">&larr; Prev</button>
+                                <button type="button" class="btn btn-ghost btn-xs" id="next-page-btn" onclick="changeDirPage(1)">Next &rarr;</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===============================================================
+                     PANE 3: BULK TEXT PASTE IMPORTER + EXPORT TOOLS
+                     =============================================================== -->
+                <div class="workspace-pane" id="pane-tools">
+                    <div class="sub-glass-card">
+                        <div class="card-header-row">
+                            <div class="card-title">📋 Bulk Text Paste Importer</div>
+                            <span class="card-hint">Paste one contact per line (Name, Phone OR Phone only)</span>
+                        </div>
+
+                        <label class="field-label" for="bulk-paste-area">Paste Contact List</label>
+                        <textarea id="bulk-paste-area" placeholder="Rahul Sharma, 9876543210&#10;Priya Verma, +91 9811122233&#10;9988776655" oninput="updateBulkPasteCount()"></textarea>
+
+                        <div class="live-preview-strip" style="margin-bottom: 14px;">
+                            <span id="bulk-paste-summary">0 valid lines detected</span>
+                            <span>Converted automatically to vCard 3.0 before upload</span>
+                        </div>
+
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-alt" id="bulk-paste-btn" onclick="importBulkPastedContacts()">🚀 Import Pasted Contacts</button>
+                            <button type="button" class="btn btn-ghost" onclick="document.getElementById('bulk-paste-area').value=''; updateBulkPasteCount();">Clear Box</button>
+                        </div>
+                    </div>
+
+                    <div class="tools-grid">
+                        <div class="tool-tile">
+                            <div>
+                                <h4>📤 Export Backup (.VCF)</h4>
+                                <p>Download all your MongoDB contacts as a standard vCard 3.0 file ready to import into any phone.</p>
+                            </div>
+                            <button type="button" class="btn btn-alt btn-sm" onclick="exportContactsAsVcf()">Download .VCF</button>
+                        </div>
+
+                        <div class="tool-tile">
+                            <div>
+                                <h4>📊 Export Spreadsheet (.CSV)</h4>
+                                <p>Export your contact names, cleaned phone numbers, and WhatsApp JIDs to Excel or Google Sheets.</p>
+                            </div>
+                            <button type="button" class="btn btn-sm" onclick="exportContactsAsCsv()">Download .CSV</button>
+                        </div>
+
+                        <div class="tool-tile">
+                            <div>
+                                <h4>🧪 Download Sample .VCF</h4>
+                                <p>Generate a 3-contact sample vCard file to test bulk uploading without touching your real phonebook.</p>
+                            </div>
+                            <button type="button" class="btn btn-warning btn-sm" onclick="downloadSampleVcf()">Get Sample .VCF</button>
+                        </div>
+                    </div>
                 </div>
             </div>
-            <div style="display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-alt" onclick="uploadVcfFile()">🚀 Upload & Parse .VCF</button>
-                <button type="button" class="btn btn-warning" onclick="openContactsModal()">👁️ View Database Contacts (<span id="count-badge">0</span>)</button>
-            </div>
-            <p id="vcf-upload-status" style="font-size: 0.86rem; color: var(--accent-emerald-bright); font-weight: 600;"></p>
-        </div>
+        </section>
     </div>
 
+    <!-- =========================================================================
+         LEGACY-COMPATIBLE LIQUID GLASS MODAL VIEW
+         ========================================================================= -->
     <div id="contactsModal" class="modal" onclick="closeContactsModal()">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-header">
-                <h3>📂 Database Contacts Manager</h3>
+                <h3>📂 Database Contacts Manager (<span id="modal-count-badge">0</span>)</h3>
                 <button type="button" class="close-btn" onclick="closeContactsModal()">✕</button>
             </div>
-            <input type="text" id="db-contact-search" placeholder="Search saved contacts..." onkeyup="filterModalContacts()" style="margin-bottom: 10px;">
-            <div class="contact-list-box" id="modal-contacts-list"></div>
+            <input type="text" id="db-contact-search" placeholder="Search saved contacts..." onkeyup="filterModalContacts()" style="margin-bottom: 12px;">
+            <div class="contact-list-box" id="modal-contacts-list" style="flex: 1;"></div>
         </div>
     </div>
 
+    <!-- =========================================================================
+         FLOATING LIQUID GLASS NOTCH DOCK (DIRECT MODULE NAVIGATION)
+         ========================================================================= -->
+    <nav class="notch-dock-wrapper" aria-label="Module Notch Dock">
+        <div class="notch-dock" id="module-notch-dock">
+            <a class="dock-link" data-page="dashboard.html" href="dashboard.html" title="Control Hub">
+                <span class="dock-icon">🏠</span>
+                <span class="dock-label">Hub</span>
+            </a>
+            <a class="dock-link active" data-page="vcf.html" href="vcf.html" title="Contacts & VCF">
+                <span class="dock-icon">📂</span>
+                <span class="dock-label">Contacts</span>
+            </a>
+            <a class="dock-link" data-page="fallback.html" href="fallback.html" title="Auto-Reply">
+                <span class="dock-icon">💬</span>
+                <span class="dock-label">Reply</span>
+            </a>
+            <a class="dock-link" data-page="scheduler.html" href="scheduler.html" title="Scheduler">
+                <span class="dock-icon">⏰</span>
+                <span class="dock-label">Schedule</span>
+            </a>
+            <a class="dock-link" data-page="batches.html" href="batches.html" title="Contact Groups">
+                <span class="dock-icon">👥</span>
+                <span class="dock-label">Groups</span>
+            </a>
+            <a class="dock-link" data-page="telegram.html" href="telegram.html" title="Telegram Backup">
+                <span class="dock-icon">🛡️</span>
+                <span class="dock-label">Backup</span>
+            </a>
+            <a class="dock-link" data-page="analytics.html" href="analytics.html" title="History & Logs">
+                <span class="dock-icon">📊</span>
+                <span class="dock-label">Logs</span>
+            </a>
+        </div>
+    </nav>
+
     <script>
+        /* =========================================================================
+           1. STATE & USER CONTEXT
+           ========================================================================= */
         let cachedContacts = [];
+        let selectedIds = new Set();
+        let activeAlpha = 'ALL';
+        let currentPage = 1;
+        const PAGE_SIZE = 40;
+        let pendingVcfText = '';
+        let pendingVcfFileName = '';
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
 
         function getUserId() {
             const urlParams = new URLSearchParams(window.location.search);
             const userId = urlParams.get('userId') || localStorage.getItem('nexonUserId');
-            if (userId) {
-                document.getElementById('back-dashboard').setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
-            } else {
-                document.getElementById('back-dashboard').setAttribute('href', `/dashboard.html`);
+            const backEl = document.getElementById('back-dashboard');
+            const uidChip = document.getElementById('vault-uid-chip');
+
+            if (userId && userId !== 'undefined' && userId !== 'null') {
+                localStorage.setItem('nexonUserId', userId);
+                if (backEl) backEl.setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
+                if (uidChip) uidChip.textContent = userId.length > 16 ? userId.slice(0, 14) + '…' : userId;
+
+                document.querySelectorAll('#module-notch-dock .dock-link').forEach(link => {
+                    const base = link.getAttribute('data-page');
+                    link.setAttribute('href', `/${base}?userId=${encodeURIComponent(userId)}`);
+                });
+                return userId;
             }
-            return userId || 'default_user';
+
+            if (backEl) backEl.setAttribute('href', '/dashboard.html');
+            if (uidChip) uidChip.textContent = 'default_user';
+            return 'default_user';
         }
 
-        document.getElementById('vcf-file-input').addEventListener('change', function() {
-            if (this.files.length > 0) {
-                document.getElementById('file-label-text').textContent = '✨ Selected File: ' + this.files[0].name;
-            }
-        });
+        function showToast(msg, isError = false) {
+            const stack = document.getElementById('toast-stack');
+            if (!stack) return;
+            const toast = document.createElement('div');
+            toast.className = `toast-item${isError ? ' error' : ''}`;
+            toast.textContent = msg;
+            stack.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(20px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3400);
+        }
 
-        async function loadContacts() {
+        function setStatusBanner(msg, type = 'success') {
+            const el = document.getElementById('vcf-upload-status');
+            if (!el) return;
+            el.className = `status-banner ${type}`;
+            el.textContent = msg;
+        }
+
+        function normalizeDigits(phoneStr) {
+            return String(phoneStr || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+        }
+
+        function last10(phoneStr) {
+            const d = normalizeDigits(phoneStr);
+            return d.length >= 10 ? d.slice(-10) : d;
+        }
+
+        function formatDisplayPhone(jid) {
+            const d = normalizeDigits(jid);
+            if (!d) return jid || '';
+            if (d.length === 12 && d.startsWith('91')) {
+                return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
+            }
+            return `+${d}`;
+        }
+
+        function getInitials(name) {
+            const clean = String(name || '').trim();
+            if (!clean) return '#';
+            const parts = clean.split(/\s+/).filter(Boolean);
+            if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+            return clean.slice(0, 2).toUpperCase();
+        }
+
+        /* =========================================================================
+           2. LIQUID GLASS POINTER SHEEN & AMBIENT AURORA CANVAS
+           ========================================================================= */
+        const mainPanel = document.getElementById('main-vault-panel');
+        if (mainPanel) {
+            mainPanel.addEventListener('pointermove', (e) => {
+                const rect = mainPanel.getBoundingClientRect();
+                mainPanel.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                mainPanel.style.setProperty('--my', `${e.clientY - rect.top}px`);
+            });
+        }
+
+        (function initAuroraCanvas() {
+            const canvas = document.getElementById('aurora-canvas');
+            if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            let w = 0, h = 0;
+            const blobs = [
+                { x: 0.18, y: 0.22, r: 240, dx: 0.00024, dy: 0.00018, color: 'rgba(99, 102, 241, 0.22)' },
+                { x: 0.82, y: 0.30, r: 250, dx: -0.0002, dy: 0.00022, color: 'rgba(16, 185, 129, 0.17)' },
+                { x: 0.50, y: 0.82, r: 260, dx: 0.00018, dy: -0.00022, color: 'rgba(56, 189, 248, 0.16)' }
+            ];
+
+            function resize() {
+                w = canvas.width = window.innerWidth;
+                h = canvas.height = window.innerHeight;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            let t = 0;
+            function frame() {
+                t += 1;
+                ctx.clearRect(0, 0, w, h);
+                for (const b of blobs) {
+                    const cx = (b.x + Math.sin(t * b.dx * 10) * 0.12) * w;
+                    const cy = (b.y + Math.cos(t * b.dy * 10) * 0.12) * h;
+                    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, b.r);
+                    g.addColorStop(0, b.color);
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, b.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+        })();
+
+        /* =========================================================================
+           3. WORKSPACE TABS & KPI CALCULATIONS
+           ========================================================================= */
+        function switchWorkspaceTab(paneKey, btnEl) {
+            document.querySelectorAll('.workspace-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.workspace-pane').forEach(p => p.classList.remove('active'));
+
+            if (btnEl) btnEl.classList.add('active');
+            const targetPane = document.getElementById(`pane-${paneKey}`);
+            if (targetPane) targetPane.classList.add('active');
+
+            if (paneKey === 'directory') {
+                renderInlineDirectory();
+            }
+        }
+
+        function updateKpis() {
+            const total = cachedContacts.length;
+            let india = 0;
+            let intl = 0;
+            let unnamed = 0;
+
+            for (const c of cachedContacts) {
+                const digits = normalizeDigits(c.id);
+                if (digits.startsWith('91') && digits.length === 12) india++;
+                else intl++;
+
+                const lowerName = String(c.name || '').trim().toLowerCase();
+                if (!lowerName || lowerName === 'unknown contact' || lowerName.startsWith('contact ')) {
+                    unnamed++;
+                }
+            }
+
+            document.getElementById('count-badge').textContent = total;
+            document.getElementById('modal-count-badge').textContent = total;
+            document.getElementById('tab-dir-count').textContent = total;
+            document.getElementById('kpi-total').textContent = total;
+            document.getElementById('kpi-india').textContent = india;
+            document.getElementById('kpi-intl').textContent = intl;
+            document.getElementById('kpi-unnamed').textContent = unnamed;
+            document.getElementById('notch-status-text').textContent = `Contact Vault • ${total} Saved`;
+            document.getElementById('last-sync-time').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        async function loadContacts(showFeedback = false) {
             const userId = getUserId();
             try {
                 const res = await fetch(`/api/contacts?userId=${encodeURIComponent(userId)}`);
-                cachedContacts = await res.json();
-                document.getElementById('count-badge').textContent = cachedContacts.length;
-            } catch (e) { console.error(e); }
+                const data = await res.json();
+                cachedContacts = Array.isArray(data) ? data : [];
+                // Prune any selected IDs that no longer exist
+                const validSet = new Set(cachedContacts.map(c => c.id));
+                for (const id of Array.from(selectedIds)) {
+                    if (!validSet.has(id)) selectedIds.delete(id);
+                }
+                updateKpis();
+                updateManualPreview();
+                renderInlineDirectory();
+                if (document.getElementById('contactsModal').style.display === 'flex') {
+                    filterModalContacts();
+                }
+                if (showFeedback) showToast(`🔄 Synced ${cachedContacts.length} contact(s) from MongoDB.`);
+            } catch (e) {
+                console.error(e);
+                if (showFeedback) showToast('❌ Failed to sync contacts.', true);
+            }
         }
 
+        /* =========================================================================
+           4. MANUAL SINGLE CONTACT ENTRY WITH LIVE PREVIEW & DUPLICATE CHECK
+           ========================================================================= */
+        function buildManualPhonePayload() {
+            const prefix = document.getElementById('manual-country-code').value;
+            let raw = document.getElementById('manual-contact-phone').value.trim().replace(/[^0-9]/g, '');
+            if (!raw) return '';
+            if (prefix && raw.length === 10) {
+                return prefix + raw;
+            }
+            if (prefix && !raw.startsWith(prefix) && raw.length < 11) {
+                return prefix + raw;
+            }
+            return raw;
+        }
+
+        function updateManualPreview() {
+            const previewEl = document.getElementById('manual-jid-preview');
+            const dupEl = document.getElementById('manual-dup-badge');
+            const combined = buildManualPhonePayload();
+
+            if (!combined || combined.length < 10) {
+                previewEl.textContent = 'Enter a 10+ digit number...';
+                dupEl.className = 'dup-badge';
+                dupEl.textContent = '';
+                return;
+            }
+
+            const jid = `${combined.length === 10 ? '91' + combined : combined}@s.whatsapp.net`;
+            previewEl.textContent = jid;
+
+            const l10 = last10(jid);
+            const existing = cachedContacts.find(c => last10(c.id) === l10);
+            if (existing) {
+                dupEl.className = 'dup-badge warn';
+                dupEl.textContent = `⚠️ Already saved as "${existing.name}" (will update)`;
+            } else {
+                dupEl.className = 'dup-badge ok';
+                dupEl.textContent = '✅ New Contact';
+            }
+        }
+
+        async function addSingleManualContact() {
+            const userId = getUserId();
+            const nameInput = document.getElementById('manual-contact-name');
+            const phoneInput = document.getElementById('manual-contact-phone');
+            const saveBtn = document.getElementById('manual-save-btn');
+
+            const name = nameInput.value.trim();
+            const phone = buildManualPhonePayload();
+
+            if (!phone || phone.length < 10) {
+                showToast('⚠️ Enter a valid phone number with at least 10 digits.', true);
+                phoneInput.focus();
+                return;
+            }
+
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<span class="spinner"></span> Saving...';
+
+            try {
+                const res = await fetch('/api/contacts/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, name, phone })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    setStatusBanner('❌ ' + (data.status || 'Failed to add contact.'), 'error');
+                    showToast('❌ ' + (data.status || 'Failed to add contact.'), true);
+                    return;
+                }
+                setStatusBanner('✅ ' + data.status, 'success');
+                showToast('✅ Contact saved to your vault!');
+                nameInput.value = '';
+                phoneInput.value = '';
+                await loadContacts();
+            } catch (err) {
+                setStatusBanner('❌ Failed to add contact: ' + err.message, 'error');
+                showToast('❌ Network error while saving contact.', true);
+            } finally {
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Save Contact';
+            }
+        }
+
+        /* =========================================================================
+           5. DRAG-AND-DROP .VCF PARSER, LIVE PRE-PREVIEW & UPLOAD
+           ========================================================================= */
+        function parseVcfPreviewClient(vcfText) {
+            const cards = vcfText.split(/BEGIN:VCARD/i);
+            const entries = [];
+            const seenL10 = new Set();
+            const existingSet = new Set(cachedContacts.map(c => last10(c.id)));
+
+            for (const card of cards) {
+                if (!card.includes('END:VCARD')) continue;
+                const lines = card.split(/\r\n|\n/);
+                let fn = '';
+                const phones = [];
+                for (let line of lines) {
+                    line = line.trim();
+                    if (line.toUpperCase().startsWith('FN:')) {
+                        fn = line.substring(3).trim();
+                    } else if (line.toUpperCase().startsWith('TEL')) {
+                        const match = line.match(/:([\+\d\s\-\(\)]+)/);
+                        if (match && match[1]) phones.push(match[1]);
+                    }
+                }
+                if (!fn) fn = 'Unknown Contact';
+                for (const p of phones) {
+                    const digits = normalizeDigits(p);
+                    if (digits.length >= 10) {
+                        const l10 = digits.slice(-10);
+                        if (!seenL10.has(l10)) {
+                            seenL10.add(l10);
+                            entries.push({
+                                name: fn,
+                                phone: digits.length === 10 ? `+91${digits}` : `+${digits}`,
+                                isExisting: existingSet.has(l10)
+                            });
+                        }
+                    }
+                }
+            }
+            return entries;
+        }
+
+        function handleVcfFileObject(file) {
+            if (!file) return;
+            pendingVcfFileName = file.name;
+            const kb = (file.size / 1024).toFixed(1);
+            document.getElementById('file-label-text').textContent = `✨ Ready: ${file.name} (${kb} KB)`;
+            document.getElementById('file-sub-text').textContent = 'Scanning vCard entries in browser...';
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                pendingVcfText = e.target.result || '';
+                const parsed = parseVcfPreviewClient(pendingVcfText);
+                const newCount = parsed.filter(x => !x.isExisting).length;
+                const existingCount = parsed.length - newCount;
+
+                const previewBox = document.getElementById('vcf-preview-box');
+                const pillsEl = document.getElementById('vcf-preview-pills');
+                const listEl = document.getElementById('vcf-preview-list');
+
+                document.getElementById('file-sub-text').textContent =
+                    parsed.length > 0
+                        ? 'Preview verified! Click "Upload & Parse .VCF" to save to MongoDB.'
+                        : '⚠️ No valid 10+ digit numbers detected in this file.';
+
+                pillsEl.innerHTML = `
+                    <span class="mini-pill">📄 ${escapeHtml(file.name)}</span>
+                    <span class="mini-pill green">✨ ${newCount} New Contact(s)</span>
+                    <span class="mini-pill gold">🔁 ${existingCount} Already Saved</span>
+                    <span class="mini-pill">Total Unique: ${parsed.length}</span>
+                `;
+
+                if (parsed.length === 0) {
+                    listEl.innerHTML = `<div class="preview-mini-row" style="justify-content:center; color:var(--text-muted);">No parseable phone entries found.</div>`;
+                } else {
+                    const sample = parsed.slice(0, 25);
+                    listEl.innerHTML = sample.map(item => `
+                        <div class="preview-mini-row">
+                            <span style="font-weight:600; color:var(--text-primary);">${escapeHtml(item.name)}</span>
+                            <span style="font-family:monospace; color:${item.isExisting ? 'var(--accent-gold-bright)' : 'var(--accent-emerald-bright)'};">
+                                ${escapeHtml(item.phone)} ${item.isExisting ? '(exists)' : '(new)'}
+                            </span>
+                        </div>
+                    `).join('') + (parsed.length > 25 ? `<div class="preview-mini-row" style="justify-content:center; color:var(--text-dim);">+ ${parsed.length - 25} more contact(s) in file...</div>` : '');
+                }
+
+                previewBox.classList.add('visible');
+            };
+            reader.readAsText(file);
+        }
+
+        function clearSelectedVcf() {
+            pendingVcfText = '';
+            pendingVcfFileName = '';
+            document.getElementById('vcf-file-input').value = '';
+            document.getElementById('file-label-text').textContent = 'Drag & Drop your .vcf file here, or click to browse';
+            document.getElementById('file-sub-text').textContent = 'Instant browser pre-scan shows contact counts before uploading to MongoDB';
+            document.getElementById('vcf-preview-box').classList.remove('visible');
+        }
+
+        const fileInputEl = document.getElementById('vcf-file-input');
+        fileInputEl.addEventListener('change', function() {
+            if (this.files.length > 0) handleVcfFileObject(this.files[0]);
+        });
+
+        const dropZone = document.getElementById('vcf-drop-zone');
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('drag-active');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-active');
+            });
+        });
+        dropZone.addEventListener('drop', (e) => {
+            const file = e.dataTransfer?.files?.[0];
+            if (file) handleVcfFileObject(file);
+        });
+
+        async function uploadVcfFile() {
+            const userId = getUserId();
+            const fileInput = document.getElementById('vcf-file-input');
+
+            if (!pendingVcfText && !fileInput.files.length) {
+                showToast('⚠️ Please select or drop a .vcf file first.', true);
+                return;
+            }
+
+            const uploadBtn = document.getElementById('upload-vcf-btn');
+            const track = document.getElementById('vcf-progress-track');
+            const fill = document.getElementById('vcf-progress-fill');
+
+            const performUpload = async (vcfData) => {
+                uploadBtn.disabled = true;
+                uploadBtn.innerHTML = '<span class="spinner"></span> Uploading...';
+                track.classList.add('active');
+                fill.style.width = '38%';
+
+                try {
+                    const res = await fetch('/api/upload-vcf', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId, vcfData })
+                    });
+                    fill.style.width = '88%';
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.status || 'Upload failed');
+
+                    fill.style.width = '100%';
+                    setStatusBanner('✅ ' + data.status, 'success');
+                    showToast('✅ ' + data.status);
+                    await loadContacts();
+                    setTimeout(() => {
+                        track.classList.remove('active');
+                        fill.style.width = '0%';
+                    }, 900);
+                } catch (err) {
+                    setStatusBanner('❌ Upload failed: ' + err.message, 'error');
+                    showToast('❌ Upload failed: ' + err.message, true);
+                    track.classList.remove('active');
+                } finally {
+                    uploadBtn.disabled = false;
+                    uploadBtn.innerHTML = '🚀 Upload &amp; Parse .VCF';
+                }
+            };
+
+            if (pendingVcfText) {
+                await performUpload(pendingVcfText);
+            } else {
+                const reader = new FileReader();
+                reader.onload = (e) => performUpload(e.target.result);
+                reader.readAsText(fileInput.files[0]);
+            }
+        }
+
+        /* =========================================================================
+           6. INLINE DIRECTORY: A-Z FILTER, SORTING, PAGINATION & BULK DELETE
+           ========================================================================= */
+        function buildAlphaBar() {
+            const bar = document.getElementById('alpha-bar');
+            if (!bar) return;
+            const letters = ['ALL', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), '#'];
+            bar.innerHTML = letters.map(ch => `
+                <button type="button" class="alpha-chip${ch === activeAlpha ? ' active' : ''}" data-alpha="${ch}">${ch}</button>
+            `).join('');
+
+            bar.addEventListener('click', (e) => {
+                const btn = e.target.closest('.alpha-chip');
+                if (!btn) return;
+                activeAlpha = btn.getAttribute('data-alpha');
+                bar.querySelectorAll('.alpha-chip').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                resetAndRenderDirectory();
+            });
+        }
+
+        function getFilteredSortedContacts() {
+            const query = (document.getElementById('inline-contact-search')?.value || '').trim().toLowerCase();
+            const sortMode = document.getElementById('directory-sort')?.value || 'name_asc';
+
+            let list = cachedContacts.filter(c => {
+                const name = String(c.name || '');
+                const id = String(c.id || '');
+                const matchesQuery = !query || name.toLowerCase().includes(query) || id.toLowerCase().includes(query);
+                if (!matchesQuery) return false;
+
+                if (activeAlpha === 'ALL') return true;
+                const firstChar = name.trim().charAt(0).toUpperCase();
+                if (activeAlpha === '#') return !/[A-Z]/.test(firstChar);
+                return firstChar === activeAlpha;
+            });
+
+            list = [...list];
+            if (sortMode === 'name_asc') {
+                list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+            } else if (sortMode === 'name_desc') {
+                list.sort((a, b) => String(b.name || '').localeCompare(String(a.name || '')));
+            } else if (sortMode === 'phone_asc') {
+                list.sort((a, b) => normalizeDigits(a.id).localeCompare(normalizeDigits(b.id)));
+            } else if (sortMode === 'unnamed_first') {
+                const isGeneric = (n) => {
+                    const s = String(n || '').trim().toLowerCase();
+                    return (!s || s === 'unknown contact' || s.startsWith('contact ')) ? 0 : 1;
+                };
+                list.sort((a, b) => isGeneric(a.name) - isGeneric(b.name) || String(a.name || '').localeCompare(String(b.name || '')));
+            }
+            return list;
+        }
+
+        function resetAndRenderDirectory() {
+            currentPage = 1;
+            renderInlineDirectory();
+        }
+
+        function clearDirectoryFilters() {
+            const search = document.getElementById('inline-contact-search');
+            const sort = document.getElementById('directory-sort');
+            if (search) search.value = '';
+            if (sort) sort.value = 'name_asc';
+            activeAlpha = 'ALL';
+            document.querySelectorAll('.alpha-chip').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-alpha') === 'ALL');
+            });
+            resetAndRenderDirectory();
+        }
+
+        function updateBulkBar() {
+            const bar = document.getElementById('bulk-bar');
+            const countEl = document.getElementById('bulk-count');
+            if (countEl) countEl.textContent = selectedIds.size;
+            if (bar) bar.classList.toggle('visible', selectedIds.size > 0);
+        }
+
+        function clearSelection() {
+            selectedIds.clear();
+            updateBulkBar();
+            renderInlineDirectory();
+        }
+
+        function toggleSelectVisible() {
+            const list = getFilteredSortedContacts();
+            const start = (currentPage - 1) * PAGE_SIZE;
+            const visibleSlice = list.slice(start, start + PAGE_SIZE);
+            const allSelected = visibleSlice.length > 0 && visibleSlice.every(c => selectedIds.has(c.id));
+
+            visibleSlice.forEach(c => {
+                if (allSelected) selectedIds.delete(c.id);
+                else selectedIds.add(c.id);
+            });
+            updateBulkBar();
+            renderInlineDirectory();
+        }
+
+        function changeDirPage(delta) {
+            const total = getFilteredSortedContacts().length;
+            const maxPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            currentPage = Math.min(maxPage, Math.max(1, currentPage + delta));
+            renderInlineDirectory();
+        }
+
+        function renderInlineDirectory() {
+            const container = document.getElementById('inline-contacts-list');
+            const rangeLabel = document.getElementById('directory-range-label');
+            const prevBtn = document.getElementById('prev-page-btn');
+            const nextBtn = document.getElementById('next-page-btn');
+            if (!container) return;
+
+            const filtered = getFilteredSortedContacts();
+            const total = filtered.length;
+            const maxPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            if (currentPage > maxPage) currentPage = maxPage;
+
+            const startIdx = (currentPage - 1) * PAGE_SIZE;
+            const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+            if (total === 0) {
+                container.innerHTML = `<div style="padding: 32px; text-align: center; color: var(--text-muted);">No contacts match your filter. Add a contact or upload a .vcf file.</div>`;
+                if (rangeLabel) rangeLabel.textContent = 'Showing 0 contacts';
+                if (prevBtn) prevBtn.disabled = true;
+                if (nextBtn) nextBtn.disabled = true;
+                updateBulkBar();
+                return;
+            }
+
+            container.innerHTML = pageItems.map((c, idx) => {
+                const safeId = escapeHtml(c.id);
+                const safeName = escapeHtml(c.name);
+                const digits = normalizeDigits(c.id);
+                const checked = selectedIds.has(c.id) ? 'checked' : '';
+                const inputId = `inline_name_${startIdx + idx}`;
+
+                return `
+                    <div class="db-contact-row" data-jid="${safeId}">
+                        <input type="checkbox" class="row-checkbox" data-action="select" data-jid="${safeId}" ${checked}>
+                        <div class="contact-avatar">${escapeHtml(getInitials(c.name))}</div>
+                        <input type="text" id="${inputId}" value="${safeName}" style="padding: 8px 11px; font-size: 0.83rem;">
+                        <div class="contact-phone-meta">
+                            <span class="contact-phone-code">${escapeHtml(formatDisplayPhone(c.id))}</span>
+                            <span class="contact-jid-sub">${safeId}</span>
+                        </div>
+                        <div class="row-actions">
+                            <button type="button" class="btn btn-alt btn-xs" data-action="update" data-jid="${safeId}" data-input="${inputId}">Save</button>
+                            <button type="button" class="btn btn-ghost btn-xs" data-action="copy" data-phone="${escapeHtml(digits)}" title="Copy Phone">📋</button>
+                            <a class="btn btn-ghost btn-xs" href="https://wa.me/${encodeURIComponent(digits)}" target="_blank" rel="noopener" title="Open in WhatsApp">💬</a>
+                            <button type="button" class="btn btn-danger btn-xs" data-action="delete" data-jid="${safeId}">Delete</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (rangeLabel) {
+                rangeLabel.textContent = `Showing ${startIdx + 1}–${startIdx + pageItems.length} of ${total} contact(s) • Page ${currentPage}/${maxPage}`;
+            }
+            if (prevBtn) prevBtn.disabled = currentPage <= 1;
+            if (nextBtn) nextBtn.disabled = currentPage >= maxPage;
+            updateBulkBar();
+        }
+
+        // Safe Event Delegation for Inline Directory
+        document.getElementById('inline-contacts-list').addEventListener('click', async (e) => {
+            const target = e.target.closest('[data-action]');
+            if (!target) return;
+            const action = target.getAttribute('data-action');
+            const jid = target.getAttribute('data-jid');
+
+            if (action === 'select') {
+                if (target.checked) selectedIds.add(jid);
+                else selectedIds.delete(jid);
+                updateBulkBar();
+            } else if (action === 'update') {
+                const inputId = target.getAttribute('data-input');
+                const newName = document.getElementById(inputId)?.value?.trim();
+                await updateContactNameDirect(jid, newName);
+            } else if (action === 'copy') {
+                const phone = target.getAttribute('data-phone');
+                try {
+                    await navigator.clipboard.writeText('+' + phone);
+                    showToast(`📋 Copied +${phone}`);
+                } catch (err) {
+                    showToast('Phone: +' + phone);
+                }
+            } else if (action === 'delete') {
+                await deleteDatabaseContact(jid);
+            }
+        });
+
+        async function updateContactNameDirect(id, newName) {
+            const userId = getUserId();
+            if (!newName) return showToast('⚠️ Contact name cannot be empty.', true);
+            try {
+                const res = await fetch('/api/contacts/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, id, name: newName })
+                });
+                const data = await res.json();
+                showToast('✅ ' + (data.status || 'Contact updated!'));
+                await loadContacts();
+            } catch (err) {
+                showToast('❌ Update failed: ' + err.message, true);
+            }
+        }
+
+        async function deleteDatabaseContact(id) {
+            const userId = getUserId();
+            if (!confirm(`Delete ${formatDisplayPhone(id)} (${id}) from your database?`)) return;
+            try {
+                const res = await fetch(`/api/contacts/${encodeURIComponent(id)}?userId=${encodeURIComponent(userId)}`, {
+                    method: 'DELETE'
+                });
+                const data = await res.json();
+                selectedIds.delete(id);
+                showToast('🗑️ ' + (data.status || 'Contact deleted.'));
+                await loadContacts();
+            } catch (err) {
+                showToast('❌ Delete failed: ' + err.message, true);
+            }
+        }
+
+        async function deleteSelectedContacts() {
+            const userId = getUserId();
+            const list = Array.from(selectedIds);
+            if (!list.length) return;
+            if (!confirm(`⚠️ Permanently delete ${list.length} selected contact(s)?`)) return;
+
+            const btn = document.getElementById('bulk-delete-btn');
+            btn.disabled = true;
+            let deleted = 0;
+
+            for (const id of list) {
+                btn.innerHTML = `<span class="spinner"></span> ${deleted}/${list.length}`;
+                try {
+                    const res = await fetch(`/api/contacts/${encodeURIComponent(id)}?userId=${encodeURIComponent(userId)}`, {
+                        method: 'DELETE'
+                    });
+                    if (res.ok) {
+                        deleted++;
+                        selectedIds.delete(id);
+                    }
+                } catch (e) {}
+            }
+
+            btn.disabled = false;
+            btn.textContent = '🗑️ Delete Selected';
+            showToast(`🗑️ Deleted ${deleted} contact(s).`);
+            await loadContacts();
+        }
+
+        /* =========================================================================
+           7. MODAL CONTACTS MANAGER (PRESERVED & SAFE)
+           ========================================================================= */
         function openContactsModal() {
             document.getElementById('contactsModal').style.display = 'flex';
             renderModalContacts(cachedContacts);
@@ -278,75 +2433,184 @@
         function renderModalContacts(contacts) {
             const listContainer = document.getElementById('modal-contacts-list');
             if (!contacts || contacts.length === 0) {
-                listContainer.innerHTML = `<div class="db-contact-row" style="color: var(--text-secondary); justify-content: center;">No contacts found in database.</div>`;
+                listContainer.innerHTML = `<div style="padding: 24px; color: var(--text-muted); text-align: center;">No contacts found in database.</div>`;
                 return;
             }
-            listContainer.innerHTML = '';
-            contacts.forEach(c => {
-                const row = document.createElement('div');
-                row.className = 'db-contact-row';
-                const encodedKey = btoa(unescape(encodeURIComponent(c.id)));
-                row.innerHTML = `
-                    <input type="text" value="${c.name}" id="name_${encodedKey}" style="width: 44%; padding: 7px 10px; font-size: 0.82rem; margin: 0;">
-                    <span style="color: var(--accent-indigo-bright); font-size: 0.78rem; font-family: monospace;">${c.id}</span>
-                    <div style="display: flex; gap: 6px;">
-                        <button type="button" class="btn btn-alt" style="padding: 6px 10px; font-size: 0.72rem;" onclick="updateContactName('${c.id}', '${encodedKey}')">Update</button>
-                        <button type="button" class="btn" style="background: linear-gradient(135deg, var(--accent-crimson), #be123c); border-color: transparent; padding: 6px 10px; font-size: 0.72rem;" onclick="deleteDatabaseContact('${c.id}')">Delete</button>
+
+            const slice = contacts.slice(0, 150);
+            listContainer.innerHTML = slice.map((c, i) => {
+                const safeId = escapeHtml(c.id);
+                const safeName = escapeHtml(c.name);
+                const inputId = `modal_name_${i}`;
+                return `
+                    <div class="db-contact-row" style="grid-template-columns: 1.2fr 1fr auto;">
+                        <input type="text" value="${safeName}" id="${inputId}" style="padding: 7px 10px; font-size: 0.82rem;">
+                        <span class="contact-phone-code">${escapeHtml(formatDisplayPhone(c.id))}</span>
+                        <div class="row-actions">
+                            <button type="button" class="btn btn-alt btn-xs" data-modal-action="update" data-jid="${safeId}" data-input="${inputId}">Update</button>
+                            <button type="button" class="btn btn-danger btn-xs" data-modal-action="delete" data-jid="${safeId}">Delete</button>
+                        </div>
                     </div>
                 `;
-                listContainer.appendChild(row);
-            });
+            }).join('') + (contacts.length > 150 ? `<div style="padding: 10px; text-align:center; font-size:0.76rem; color:var(--text-dim);">Showing first 150 results — use search or the Live Directory tab for full pagination.</div>` : '');
         }
+
+        document.getElementById('modal-contacts-list').addEventListener('click', async (e) => {
+            const target = e.target.closest('[data-modal-action]');
+            if (!target) return;
+            const action = target.getAttribute('data-modal-action');
+            const jid = target.getAttribute('data-jid');
+            if (action === 'update') {
+                const inputId = target.getAttribute('data-input');
+                const newName = document.getElementById(inputId)?.value?.trim();
+                await updateContactNameDirect(jid, newName);
+            } else if (action === 'delete') {
+                await deleteDatabaseContact(jid);
+            }
+        });
 
         function filterModalContacts() {
             const query = document.getElementById('db-contact-search').value.toLowerCase();
-            const filtered = cachedContacts.filter(c => c.name.toLowerCase().includes(query) || c.id.includes(query));
+            const filtered = cachedContacts.filter(c =>
+                String(c.name || '').toLowerCase().includes(query) ||
+                String(c.id || '').toLowerCase().includes(query)
+            );
             renderModalContacts(filtered);
         }
 
-        async function updateContactName(id, encodedKey) {
-            const userId = getUserId();
-            const newName = document.getElementById(`name_${encodedKey}`).value;
-            const res = await fetch('/api/contacts/update', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId, id, name: newName })
-            });
-            alert((await res.json()).status);
-            await loadContacts();
-        }
-
-        async function deleteDatabaseContact(id) {
-            const userId = getUserId();
-            if (!confirm(`Delete ${id}?`)) return;
-            const res = await fetch(`/api/contacts/${encodeURIComponent(id)}?userId=${encodeURIComponent(userId)}`, { method: 'DELETE' });
-            alert((await res.json()).status);
-            await loadContacts();
-            renderModalContacts(cachedContacts);
-        }
-
-        async function uploadVcfFile() {
-            const userId = getUserId();
-            const fileInput = document.getElementById('vcf-file-input');
-            if (!fileInput.files.length) return alert('Please select a .vcf file first.');
-
-            const reader = new FileReader();
-            reader.onload = async function(e) {
-                try {
-                    const res = await fetch('/api/upload-vcf', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ userId, vcfData: e.target.result })
+        /* =========================================================================
+           8. BULK TEXT PASTE IMPORTER & EXPORT UTILITIES (.VCF / .CSV / SAMPLE)
+           ========================================================================= */
+        function parseBulkPastedLines(rawText) {
+            const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const results = [];
+            for (const line of lines) {
+                let name = '';
+                let phone = '';
+                if (line.includes(',')) {
+                    const parts = line.split(',');
+                    name = parts[0].trim();
+                    phone = parts.slice(1).join('').trim();
+                } else if (line.includes('\t')) {
+                    const parts = line.split('\t');
+                    name = parts[0].trim();
+                    phone = parts.slice(1).join('').trim();
+                } else {
+                    const digitsOnly = line.replace(/[^0-9]/g, '');
+                    if (digitsOnly.length >= 10) {
+                        phone = digitsOnly;
+                        name = `Contact ${digitsOnly.slice(-10)}`;
+                    }
+                }
+                const cleanedDigits = normalizeDigits(phone);
+                if (cleanedDigits.length >= 10) {
+                    results.push({
+                        name: name || `Contact ${cleanedDigits.slice(-10)}`,
+                        phone: cleanedDigits.length === 10 ? `+91${cleanedDigits}` : `+${cleanedDigits}`
                     });
-                    const data = await res.json();
-                    document.getElementById('vcf-upload-status').textContent = data.status;
-                    await loadContacts();
-                } catch (err) { alert('Upload failed: ' + err.message); }
-            };
-            reader.readAsText(fileInput.files[0]);
+                }
+            }
+            return results;
         }
 
-        window.onload = loadContacts;
+        function updateBulkPasteCount() {
+            const raw = document.getElementById('bulk-paste-area').value;
+            const valid = parseBulkPastedLines(raw);
+            document.getElementById('bulk-paste-summary').textContent = `${valid.length} valid contact line(s) detected`;
+        }
+
+        async function importBulkPastedContacts() {
+            const userId = getUserId();
+            const area = document.getElementById('bulk-paste-area');
+            const parsed = parseBulkPastedLines(area.value);
+            if (!parsed.length) {
+                return showToast('⚠️ Paste at least one valid line (e.g., Rahul, 9876543210).', true);
+            }
+
+            const vcfContent = parsed.map(item =>
+                `BEGIN:VCARD\nVERSION:3.0\nFN:${item.name.replace(/\r?\n/g, ' ')}\nTEL;TYPE=CELL:${item.phone}\nEND:VCARD`
+            ).join('\n');
+
+            const btn = document.getElementById('bulk-paste-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Importing...';
+
+            try {
+                const res = await fetch('/api/upload-vcf', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, vcfData: vcfContent })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.status || 'Import failed');
+                showToast('✅ ' + data.status);
+                area.value = '';
+                updateBulkPasteCount();
+                await loadContacts();
+                switchWorkspaceTab('directory', document.getElementById('tab-directory'));
+            } catch (err) {
+                showToast('❌ ' + err.message, true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🚀 Import Pasted Contacts';
+            }
+        }
+
+        function triggerFileDownload(filename, content, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function exportContactsAsVcf() {
+            if (!cachedContacts.length) return showToast('⚠️ No contacts available to export.', true);
+            const vcf = cachedContacts.map(c => {
+                const phone = '+' + normalizeDigits(c.id);
+                const cleanName = String(c.name || 'Unknown Contact').replace(/\r?\n/g, ' ');
+                return `BEGIN:VCARD\nVERSION:3.0\nFN:${cleanName}\nTEL;TYPE=CELL:${phone}\nEND:VCARD`;
+            }).join('\n');
+            triggerFileDownload(`nexon_contacts_${Date.now()}.vcf`, vcf, 'text/vcard;charset=utf-8');
+            showToast(`⬇️ Exported ${cachedContacts.length} contacts as .VCF`);
+        }
+
+        function exportContactsAsCsv() {
+            if (!cachedContacts.length) return showToast('⚠️ No contacts available to export.', true);
+            const rows = [['Name', 'Phone', 'WhatsApp JID']];
+            for (const c of cachedContacts) {
+                const safeName = `"${String(c.name || '').replace(/"/g, '""')}"`;
+                const phone = `"+${normalizeDigits(c.id)}"`;
+                const jid = `"${String(c.id || '').replace(/"/g, '""')}"`;
+                rows.push([safeName, phone, jid]);
+            }
+            const csv = rows.map(r => r.join(',')).join('\n');
+            triggerFileDownload(`nexon_contacts_${Date.now()}.csv`, csv, 'text/csv;charset=utf-8');
+            showToast(`⬇️ Exported ${cachedContacts.length} contacts as .CSV`);
+        }
+
+        function downloadSampleVcf() {
+            const sample = [
+                'BEGIN:VCARD\nVERSION:3.0\nFN:Aarav Patel\nTEL;TYPE=CELL:+919876543210\nEND:VCARD',
+                'BEGIN:VCARD\nVERSION:3.0\nFN:Ananya Shah\nTEL;TYPE=CELL:+919811122233\nEND:VCARD',
+                'BEGIN:VCARD\nVERSION:3.0\nFN:Rohan Verma\nTEL;TYPE=CELL:+919900112233\nEND:VCARD'
+            ].join('\n');
+            triggerFileDownload('nexon_sample_contacts.vcf', sample, 'text/vcard;charset=utf-8');
+            showToast('🧪 Sample .VCF downloaded!');
+        }
+
+        /* =========================================================================
+           9. BOOTSTRAP
+           ========================================================================= */
+        window.onload = () => {
+            buildAlphaBar();
+            getUserId();
+            loadContacts();
+        };
     </script>
 </body>
 </html>

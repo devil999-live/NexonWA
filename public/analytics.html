@@ -2,383 +2,1889 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEXON // Analytics Feed</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NEXON // Message History &amp; Logs</title>
     <style>
+        /* =========================================================================
+           1. LIQUID GLASS DESIGN TOKENS & COLOR SYSTEM
+           ========================================================================= */
         :root {
-            --bg-obsidian: #06080e;
-            --bg-card: rgba(15, 21, 36, 0.9);
-            --border-subtle: rgba(148, 163, 184, 0.14);
-            --border-indigo: rgba(99, 102, 241, 0.48);
+            --bg-void: #03060d;
+            --bg-deep: #070d1e;
+            --glass-input: rgba(5, 9, 20, 0.68);
+            --glass-border: rgba(255, 255, 255, 0.14);
+            --glass-border-strong: rgba(255, 255, 255, 0.26);
+            --glass-specular: rgba(255, 255, 255, 0.36);
+            --glass-inner-bottom: rgba(255, 255, 255, 0.06);
+
             --accent-indigo: #6366f1;
-            --accent-indigo-bright: #818cf8;
+            --accent-indigo-bright: #93c5fd;
+            --accent-cyan: #38bdf8;
             --accent-emerald: #10b981;
             --accent-emerald-bright: #34d399;
+            --accent-gold: #f59e0b;
             --accent-gold-bright: #fbbf24;
             --accent-crimson: #ef4444;
+            --accent-crimson-bright: #fb7185;
+            --accent-pink: #f472b6;
+            --accent-violet: #c084fc;
+
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --shadow-deck: 0 24px 60px rgba(0, 0, 0, 0.78);
-            --shadow-indigo: 0 0 28px rgba(99, 102, 241, 0.25);
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --shadow-glass:
+                0 28px 72px rgba(0, 0, 0, 0.68),
+                0 0 36px rgba(99, 102, 241, 0.14),
+                inset 0 1px 0 var(--glass-specular),
+                inset 0 -1px 0 var(--glass-inner-bottom);
+            --shadow-glass-hover:
+                0 32px 84px rgba(2, 8, 22, 0.8),
+                0 0 40px rgba(56, 189, 248, 0.22),
+                inset 0 1px 0 rgba(255, 255, 255, 0.44);
+            --shadow-dock:
+                0 24px 66px rgba(0, 0, 0, 0.82),
+                0 0 34px rgba(56, 189, 248, 0.18),
+                inset 0 1px 0 rgba(255, 255, 255, 0.34);
+
+            --radius-panel: 30px;
+            --radius-card: 22px;
+            --radius-input: 14px;
+            --radius-pill: 999px;
+
             --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
             --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        /* =========================================================================
+           2. RESET & BASE CANVAS
+           ========================================================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            -webkit-text-size-adjust: 100%;
+        }
 
         body {
-            background-color: var(--bg-obsidian);
-            background-image:
-                radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.18), transparent 42%),
-                radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.12), transparent 42%),
-                linear-gradient(180deg, #06080e 0%, #090d18 60%, #06080e 100%);
+            background-color: var(--bg-void);
             color: var(--text-primary);
-            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
             min-height: 100vh;
-            padding: 32px 24px 60px;
+            padding: 26px 20px 128px;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Ambient Liquid Aurora Backdrop */
+        .ambient-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 14% 10%, rgba(99, 102, 241, 0.30), transparent 44%),
+                radial-gradient(circle at 86% 16%, rgba(16, 185, 129, 0.22), transparent 42%),
+                radial-gradient(circle at 52% 92%, rgba(236, 72, 153, 0.16), transparent 48%),
+                linear-gradient(165deg, #03060d 0%, #081024 52%, #040710 100%);
+        }
+
+        #aurora-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.48;
+        }
+
+        .ambient-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+            background-size: 46px 46px;
+            mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 50%, transparent 100%);
+        }
+
+        .liquid-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(92px);
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.5;
+            animation: driftOrb 18s ease-in-out infinite alternate;
+        }
+
+        .orb-1 {
+            width: 380px;
+            height: 380px;
+            top: -100px;
+            left: -70px;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.44), rgba(56, 189, 248, 0.14));
+        }
+
+        .orb-2 {
+            width: 340px;
+            height: 340px;
+            top: 22%;
+            right: -90px;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.12));
+            animation-delay: -6s;
+        }
+
+        .orb-3 {
+            width: 320px;
+            height: 320px;
+            bottom: -85px;
+            left: 28%;
+            background: radial-gradient(circle, rgba(236, 72, 153, 0.22), rgba(99, 102, 241, 0.16));
+            animation-delay: -11s;
+        }
+
+        @keyframes driftOrb {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            50% { transform: translate3d(26px, -20px, 0) scale(1.07); }
+            100% { transform: translate3d(-20px, 24px, 0) scale(0.95); }
         }
 
         @keyframes deckSlideUp {
-            from { opacity: 0; transform: translateY(18px); }
+            from { opacity: 0; transform: translateY(20px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
+        @keyframes panelReveal {
+            from { opacity: 0; transform: translateY(10px) scale(0.99); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
         @keyframes modalSpring {
-            from { opacity: 0; transform: scale(0.93) translateY(12px); }
+            from { opacity: 0; transform: scale(0.92) translateY(14px); }
             to { opacity: 1; transform: scale(1) translateY(0); }
         }
 
-        .wrapper { max-width: 1000px; margin: 0 auto; animation: deckSlideUp 0.6s var(--ease-smooth) both; }
+        @keyframes pulsePing {
+            0% { transform: scale(1); opacity: 0.9; }
+            75% { transform: scale(2.25); opacity: 0; }
+            100% { transform: scale(2.25); opacity: 0; }
+        }
+
+        @keyframes shimmerSweep {
+            0% { transform: translateX(-140%) skewX(-20deg); }
+            100% { transform: translateX(280%) skewX(-20deg); }
+        }
+
+        @keyframes toastSlide {
+            from { opacity: 0; transform: translateX(28px) scale(0.96); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+
+        @keyframes spinLoader {
+            to { transform: rotate(360deg); }
+        }
+
+        /* =========================================================================
+           3. LIQUID GLASS PRIMITIVES
+           ========================================================================= */
+        .liquid-glass {
+            background: linear-gradient(
+                150deg,
+                rgba(255, 255, 255, 0.11) 0%,
+                rgba(16, 25, 48, 0.54) 44%,
+                rgba(8, 14, 30, 0.70) 100%
+            );
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(28px) saturate(190%);
+            -webkit-backdrop-filter: blur(28px) saturate(190%);
+            box-shadow: var(--shadow-glass);
+            position: relative;
+        }
+
+        .liquid-glass::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: radial-gradient(
+                440px circle at var(--mx, 50%) var(--my, 0%),
+                rgba(255, 255, 255, 0.12),
+                transparent 60%
+            );
+            opacity: 0;
+            transition: opacity 0.35s ease;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .liquid-glass:hover::after {
+            opacity: 1;
+        }
+
+        /* =========================================================================
+           4. LAYOUT SHELL & TOP NAV
+           ========================================================================= */
+        .wrapper {
+            max-width: 1180px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 2;
+            animation: deckSlideUp 0.65s var(--ease-smooth) both;
+        }
+
+        .top-nav-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
 
         .back-btn {
-            display: inline-flex; align-items: center; gap: 8px;
-            color: var(--accent-indigo-bright); text-decoration: none;
-            font-size: 0.86rem; font-weight: 600; margin-bottom: 18px;
-            padding: 8px 14px; border-radius: 10px;
-            background: rgba(15, 21, 36, 0.75); border: 1px solid var(--border-subtle);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent-indigo-bright);
+            text-decoration: none;
+            font-size: 0.84rem;
+            font-weight: 700;
+            padding: 9px 16px;
+            border-radius: 14px;
+            background: rgba(16, 24, 46, 0.56);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(18px);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 20px rgba(0, 0, 0, 0.35);
             transition: all 0.25s var(--ease-smooth);
         }
+
         .back-btn:hover {
-            color: #fff; border-color: var(--border-indigo);
-            transform: translateX(-3px); box-shadow: var(--shadow-indigo);
+            color: #ffffff;
+            border-color: rgba(147, 197, 253, 0.55);
+            transform: translateX(-3px);
         }
 
-        .panel {
-            background: var(--bg-card); border: 1px solid var(--border-subtle);
-            border-radius: 20px; padding: 34px;
-            box-shadow: var(--shadow-deck), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-            backdrop-filter: blur(16px); position: relative; overflow: hidden;
+        .user-context-pills {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
         }
-        .panel::before {
-            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-emerald));
+
+        .context-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 13px;
+            border-radius: var(--radius-pill);
+            background: rgba(8, 13, 28, 0.64);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(16px);
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .context-pill strong {
+            color: var(--accent-emerald-bright);
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+        }
+
+        /* =========================================================================
+           5. MAIN PANEL & TOP DYNAMIC STATUS NOTCH
+           ========================================================================= */
+        .main-panel {
+            border-radius: var(--radius-panel);
+            padding: 46px 32px 32px;
+            overflow: hidden;
+            margin-bottom: 22px;
+        }
+
+        .main-panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 34%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+            animation: shimmerSweep 9s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .panel-inner {
+            position: relative;
+            z-index: 1;
+        }
+
+        .top-notch-island {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            min-width: 270px;
+            height: 30px;
+            padding: 0 20px;
+            border-bottom-left-radius: 18px;
+            border-bottom-right-radius: 18px;
+            background: rgba(3, 6, 14, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-top: none;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            z-index: 4;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            white-space: nowrap;
+        }
+
+        .notch-dot-wrap {
+            position: relative;
+            width: 8px;
+            height: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .notch-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent-indigo-bright);
+            box-shadow: 0 0 10px var(--accent-indigo-bright);
+        }
+
+        .notch-dot.live {
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 10px var(--accent-emerald-bright);
+        }
+
+        .notch-dot.live::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            animation: pulsePing 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+
+        .hero-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 18px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
         }
 
         .eyebrow {
-            font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
-            text-transform: uppercase; color: var(--accent-indigo-bright); margin-bottom: 6px;
-        }
-        h2 {
-            font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em;
-            margin-bottom: 16px; display: flex; justify-content: space-between;
-            align-items: center; flex-wrap: wrap; gap: 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            padding: 5px 12px;
+            border-radius: var(--radius-pill);
+            margin-bottom: 10px;
         }
 
-        .actions-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
-
-        .btn-alt {
-            background: linear-gradient(135deg, var(--accent-emerald), #059669);
-            color: #05110d; border: 1px solid rgba(52, 211, 153, 0.5);
-            padding: 8px 14px; font-size: 0.76rem; font-weight: 700;
-            border-radius: 10px; cursor: pointer; transition: all 0.25s var(--ease-smooth);
+        h1.page-title {
+            font-size: clamp(1.48rem, 2.8vw, 2.02rem);
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            background: linear-gradient(120deg, #ffffff 10%, #bae6fd 55%, #f472b6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
-        .btn-alt:hover { transform: translateY(-1px); }
+
+        .page-subtitle {
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+            margin-top: 6px;
+            line-height: 1.5;
+        }
+
+        .action-btns {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        /* =========================================================================
+           6. KPI TELEMETRY CARDS
+           ========================================================================= */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 22px;
+        }
+
+        .stat-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(10, 16, 34, 0.62));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            padding: 15px 17px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 26px rgba(0, 0, 0, 0.34);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.28s var(--ease-spring), border-color 0.25s ease;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 48px;
+            height: 4px;
+            border-bottom-left-radius: 6px;
+            border-bottom-right-radius: 6px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald-bright));
+            opacity: 0.78;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(147, 197, 253, 0.45);
+        }
+
+        .stat-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1.15;
+        }
+
+        .stat-meta {
+            font-size: 0.72rem;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        /* =========================================================================
+           7. FILTER TOOLBAR, CHIPS, SEARCH & BUTTONS
+           ========================================================================= */
+        .filter-card {
+            background: rgba(4, 8, 18, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 20px;
+            padding: 16px;
+            margin-bottom: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .filter-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .filter-chips {
+            display: flex;
+            gap: 7px;
+            flex-wrap: wrap;
+        }
+
+        .filter-chip {
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-secondary);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 6px 12px;
+            border-radius: var(--radius-pill);
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .filter-chip .chip-count {
+            font-size: 0.68rem;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+        }
+
+        .filter-chip.active,
+        .filter-chip:hover {
+            color: #ffffff;
+            border-color: rgba(147, 197, 253, 0.52);
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.34), rgba(56, 189, 248, 0.22));
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        }
+
+        .search-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            flex: 1;
+            justify-content: flex-end;
+            align-items: center;
+        }
+
+        .search-box,
+        .type-select {
+            background: var(--glass-input);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 9px 14px;
+            color: var(--text-primary);
+            font-size: 0.84rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .search-box {
+            min-width: 240px;
+            flex: 1;
+            max-width: 340px;
+        }
+
+        .type-select {
+            min-width: 165px;
+            cursor: pointer;
+        }
+
+        .search-box:focus,
+        .type-select:focus {
+            border-color: var(--accent-indigo-bright);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.24);
+        }
+
+        /* Bulk Action Bar */
+        .bulk-bar {
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 11px 15px;
+            border-radius: 14px;
+            margin-bottom: 14px;
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.38);
+            font-size: 0.82rem;
+            animation: panelReveal 0.24s ease both;
+        }
+
+        .bulk-bar.visible {
+            display: flex;
+        }
+
+        /* Buttons */
+        .btn {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.86), rgba(56, 189, 248, 0.56));
+            color: #ffffff;
+            border: 1px solid rgba(147, 197, 253, 0.5);
+            padding: 10px 15px;
+            font-weight: 700;
+            border-radius: 12px;
+            cursor: pointer;
+            font-size: 0.78rem;
+            letter-spacing: 0.03em;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            backdrop-filter: blur(14px);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transition: transform 0.24s var(--ease-spring), box-shadow 0.24s ease;
+            white-space: nowrap;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(0) scale(0.97);
+        }
+
+        .btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .btn-emerald {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.88), rgba(5, 150, 105, 0.86));
+            color: #04130d;
+            border-color: rgba(110, 231, 183, 0.6);
+            box-shadow: 0 8px 20px rgba(16, 185, 129, 0.26);
+        }
 
         .btn-danger {
-            background: linear-gradient(135deg, var(--accent-crimson), #be123c);
-            color: #fff; border: none; padding: 8px 14px; font-size: 0.76rem;
-            font-weight: 700; border-radius: 10px; cursor: pointer;
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.88), rgba(190, 18, 60, 0.88));
+            color: #ffffff;
+            border-color: rgba(251, 113, 133, 0.48);
+            box-shadow: 0 8px 20px rgba(239, 68, 68, 0.24);
         }
 
-        .table-container {
-            max-height: 490px; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-subtle);
-            border-radius: 14px; background: rgba(6, 8, 14, 0.9);
+        .btn-clear {
+            background: rgba(239, 68, 68, 0.16);
+            color: #fda4af;
+            border-color: rgba(248, 113, 113, 0.42);
+            box-shadow: none;
         }
 
-        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.84rem; min-width: 540px; }
-        th, td { padding: 12px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.09); }
+        .btn-clear:hover:not(:disabled) {
+            background: rgba(239, 68, 68, 0.3);
+            color: #ffffff;
+        }
+
+        .btn-ghost {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+            border-color: rgba(255, 255, 255, 0.16);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        }
+
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn-live-on {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--accent-emerald-bright);
+            border-color: rgba(52, 211, 153, 0.5);
+            box-shadow: 0 0 18px rgba(16, 185, 129, 0.24);
+        }
+
+        .btn-xs {
+            padding: 6px 10px;
+            font-size: 0.72rem;
+            border-radius: 9px;
+        }
+
+        /* =========================================================================
+           8. LIQUID GLASS LOG TABLE, BADGES & PAGINATION
+           ========================================================================= */
+        .table-wrap {
+            overflow-x: auto;
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            background: rgba(4, 8, 18, 0.72);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.84rem;
+        }
+
+        th, td {
+            padding: 13px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            text-align: left;
+            vertical-align: middle;
+        }
+
         th {
-            background: rgba(12, 17, 30, 0.96); color: var(--accent-indigo-bright);
-            position: sticky; top: 0; z-index: 10; text-transform: uppercase;
-            font-size: 0.72rem; letter-spacing: 0.08em;
+            background: rgba(13, 21, 42, 0.92);
+            color: var(--accent-indigo-bright);
+            font-size: 0.71rem;
+            text-transform: uppercase;
+            letter-spacing: 0.09em;
+            white-space: nowrap;
         }
-        tr:hover { background: rgba(99, 102, 241, 0.06); }
 
-        .history-badge {
-            padding: 3px 9px; border-radius: 999px; font-size: 0.68rem;
-            text-transform: uppercase; font-weight: 700; display: inline-block;
+        tbody tr {
+            transition: background 0.18s ease;
         }
-        .badge-scheduled { background: rgba(245, 158, 11, 0.16); color: var(--accent-gold-bright); border: 1px solid rgba(245, 158, 11, 0.4); }
-        .badge-batch { background: rgba(16, 185, 129, 0.16); color: var(--accent-emerald-bright); border: 1px solid rgba(16, 185, 129, 0.4); }
-        .badge-fallback { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
-        .badge-incoming, .badge-outgoing { background: rgba(99, 102, 241, 0.16); color: var(--accent-indigo-bright); border: 1px solid rgba(99, 102, 241, 0.4); }
-        .badge-system { background: rgba(148, 163, 184, 0.15); color: var(--text-secondary); border: 1px solid rgba(148, 163, 184, 0.3); }
 
-        input[type="checkbox"] { accent-color: var(--accent-indigo-bright); width: 15px; height: 15px; cursor: pointer; }
-
-        .modal-overlay {
-            position: fixed; inset: 0; background: rgba(3, 5, 10, 0.82);
-            backdrop-filter: blur(8px); display: none; justify-content: center;
-            align-items: center; z-index: 1000; padding: 20px;
+        tbody tr:hover td {
+            background: rgba(99, 102, 241, 0.10);
         }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .time-cell {
+            color: var(--text-muted);
+            font-size: 0.76rem;
+            white-space: nowrap;
+        }
+
+        .time-rel {
+            display: block;
+            font-size: 0.68rem;
+            color: var(--text-dim);
+            margin-top: 2px;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            display: inline-block;
+            white-space: nowrap;
+        }
+
+        .badge-incoming { background: rgba(16, 185, 129, 0.16); color: var(--accent-emerald-bright); border: 1px solid rgba(52, 211, 153, 0.38); }
+        .badge-outgoing { background: rgba(99, 102, 241, 0.20); color: var(--accent-indigo-bright); border: 1px solid rgba(147, 197, 253, 0.42); }
+        .badge-status { background: rgba(236, 72, 153, 0.18); color: var(--accent-pink); border: 1px solid rgba(244, 114, 182, 0.42); }
+        .badge-batch { background: rgba(245, 158, 11, 0.16); color: var(--accent-gold-bright); border: 1px solid rgba(251, 191, 36, 0.4); }
+        .badge-fallback { background: rgba(239, 68, 68, 0.16); color: #fda4af; border: 1px solid rgba(248, 113, 113, 0.4); }
+        .badge-scheduled { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(192, 132, 252, 0.4); }
+        .badge-special { background: rgba(245, 158, 11, 0.24); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.52); }
+        .badge-system { background: rgba(148, 163, 184, 0.15); color: var(--text-secondary); border: 1px solid rgba(148, 163, 184, 0.34); }
+
+        .source-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.71rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .source-unsaved { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.42); }
+        .source-saved { background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald-bright); border: 1px solid rgba(52, 211, 153, 0.38); }
+        .source-group { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(125, 211, 252, 0.4); }
+        .source-status { background: rgba(236, 72, 153, 0.16); color: var(--accent-pink); border: 1px solid rgba(244, 114, 182, 0.42); }
+        .source-skipped { background: rgba(245, 158, 11, 0.18); color: var(--accent-gold-bright); border: 1px solid rgba(251, 191, 36, 0.46); }
+        .source-none { color: var(--text-dim); font-size: 0.75rem; }
+
+        .recipient-cell {
+            color: var(--accent-indigo-bright);
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.79rem;
+            max-width: 210px;
+            word-break: break-word;
+        }
+
+        .msg-cell {
+            max-width: 390px;
+            word-break: break-word;
+            line-height: 1.45;
+            color: var(--text-primary);
+        }
+
+        .msg-truncate {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--accent-indigo);
+            cursor: pointer;
+        }
+
+        .pagination-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 16px;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        /* =========================================================================
+           9. LOG INSPECTOR MODAL
+           ========================================================================= */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(3, 6, 14, 0.74);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
         .modal-content {
-            background: linear-gradient(150deg, rgba(17, 24, 43, 0.98), rgba(8, 12, 22, 0.99));
-            border: 1px solid var(--border-indigo); border-radius: 20px;
-            width: 100%; max-width: 620px; padding: 28px;
-            box-shadow: var(--shadow-deck), var(--shadow-indigo);
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(14, 21, 42, 0.88));
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            width: 100%;
+            max-width: 620px;
+            border-radius: 26px;
+            padding: 26px;
+            box-shadow: var(--shadow-glass-hover);
+            backdrop-filter: blur(28px) saturate(185%);
             animation: modalSpring 0.35s var(--ease-spring) both;
         }
-        .modal-content h3 { color: var(--accent-indigo-bright); margin-bottom: 14px; font-size: 1.2rem; }
-        .modal-body { font-size: 0.88rem; line-height: 1.6; color: var(--text-primary); margin-bottom: 18px; word-break: break-word; }
-        .modal-body p { margin-bottom: 8px; }
-        .modal-body span { color: var(--text-secondary); }
-        .modal-close {
-            background: linear-gradient(135deg, var(--accent-crimson), #be123c);
-            color: #fff; border: none; padding: 9px 18px; border-radius: 10px;
-            cursor: pointer; font-weight: 700; float: right;
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            padding-bottom: 12px;
         }
 
-        /* Mobile Device Adaptation */
-        @media (max-width: 640px), (pointer: coarse) {
-            body {
-                padding: 16px 12px 44px;
-                -webkit-tap-highlight-color: transparent;
+        .modal-header h3 {
+            color: #bae6fd;
+            font-size: 1.08rem;
+        }
+
+        .close-btn {
+            background: rgba(239, 68, 68, 0.18);
+            border: 1px solid rgba(248, 113, 113, 0.4);
+            color: #fda4af;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .inspector-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .inspector-meta-box {
+            padding: 11px 13px;
+            border-radius: 14px;
+            background: rgba(4, 8, 18, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .inspector-meta-box span {
+            display: block;
+            font-size: 0.66rem;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            margin-bottom: 4px;
+        }
+
+        .inspector-msg-box {
+            padding: 15px 16px;
+            border-radius: 16px;
+            background: rgba(4, 8, 18, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-primary);
+            font-size: 0.88rem;
+            line-height: 1.58;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 260px;
+            overflow-y: auto;
+            margin-bottom: 16px;
+        }
+
+        /* =========================================================================
+           10. FLOATING 7-ITEM LIQUID GLASS NOTCH DOCK
+           ========================================================================= */
+        .notch-dock-wrapper {
+            position: fixed;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 60;
+            width: min(740px, calc(100vw - 20px));
+        }
+
+        .notch-dock {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            padding: 14px 8px 9px;
+            border-radius: 26px;
+            background: linear-gradient(
+                160deg,
+                rgba(255, 255, 255, 0.13) 0%,
+                rgba(13, 21, 42, 0.74) 50%,
+                rgba(6, 11, 25, 0.88) 100%
+            );
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(30px) saturate(200%);
+            -webkit-backdrop-filter: blur(30px) saturate(200%);
+            box-shadow: var(--shadow-dock);
+        }
+
+        .notch-dock::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 96px;
+            height: 6px;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+            background: linear-gradient(90deg, var(--accent-indigo-bright), var(--accent-emerald-bright));
+            box-shadow: 0 2px 12px rgba(56, 189, 248, 0.5);
+            opacity: 0.9;
+        }
+
+        .dock-link {
+            text-decoration: none;
+            border: 1px solid transparent;
+            border-radius: 16px;
+            padding: 8px 4px;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: transform 0.26s var(--ease-spring), background 0.24s ease, border-color 0.24s ease, color 0.24s ease;
+            position: relative;
+        }
+
+        .dock-link:hover {
+            color: #ffffff;
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .dock-link.active {
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(236, 72, 153, 0.24));
+            border-color: rgba(147, 197, 253, 0.5);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transform: translateY(-2px);
+        }
+
+        .dock-link.active::after {
+            content: '';
+            position: absolute;
+            bottom: 3px;
+            width: 18px;
+            height: 3px;
+            border-radius: 999px;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 8px var(--accent-emerald-bright);
+        }
+
+        .dock-icon {
+            font-size: 1.02rem;
+            line-height: 1;
+        }
+
+        .dock-label {
+            font-size: 0.62rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        /* =========================================================================
+           11. TOASTS & SPINNER
+           ========================================================================= */
+        .toast-stack {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1500;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 350px;
+        }
+
+        .toast-item {
+            background: rgba(13, 21, 42, 0.86);
+            backdrop-filter: blur(22px) saturate(185%);
+            -webkit-backdrop-filter: blur(22px) saturate(185%);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-left: 4px solid var(--accent-emerald-bright);
+            color: var(--text-primary);
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 0.8rem;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            animation: toastSlide 0.28s var(--ease-smooth) both;
+        }
+
+        .toast-item.error {
+            border-left-color: var(--accent-crimson-bright);
+        }
+
+        /* =========================================================================
+           12. RESPONSIVE BREAKPOINTS
+           ========================================================================= */
+        @media (max-width: 960px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
             }
-            .wrapper {
+            .search-controls {
+                justify-content: flex-start;
                 width: 100%;
             }
-            .panel {
-                padding: 20px 16px;
-                border-radius: 16px;
+            .search-box {
+                max-width: 100%;
             }
-            h2 {
-                font-size: 1.25rem;
+        }
+
+        @media (max-width: 680px) {
+            body {
+                padding: 16px 12px 114px;
             }
-            .actions-bar {
-                flex-direction: column;
-                align-items: stretch;
+            .main-panel {
+                padding: 44px 16px 22px;
+                border-radius: 24px;
             }
-            #selection-count {
-                margin-left: 0;
-                text-align: center;
+            .inspector-meta-grid {
+                grid-template-columns: 1fr;
             }
-            button, a.btn, a.back-btn, .modal-close {
-                min-height: 44px;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
+            th, td {
+                padding: 10px 8px;
+                font-size: 0.77rem;
+            }
+            .dock-label {
+                display: none;
+            }
+            .dock-icon {
+                font-size: 1.15rem;
+            }
+            button, a.btn, input, select {
+                min-height: 42px;
             }
         }
     </style>
 </head>
 <body>
+    <!-- Ambient Liquid Glass Backdrop -->
+    <div class="ambient-canvas"></div>
+    <canvas id="aurora-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-grid"></div>
+    <div class="liquid-orb orb-1"></div>
+    <div class="liquid-orb orb-2"></div>
+    <div class="liquid-orb orb-3"></div>
+
+    <!-- Floating Toast Stack -->
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
     <div class="wrapper">
-        <a href="#" id="back-dashboard" class="back-btn">&larr; Back to Control Center</a>
-        <div class="panel">
-            <div class="eyebrow">Audit Stream</div>
-            <h2>
-                <span>📊 Live Analytics & System Audit Feed</span>
-                <div style="display: flex; gap: 8px;">
-                    <button type="button" class="btn-alt" onclick="fetchHistoryLogs()">Refresh</button>
+        <div class="top-nav-row">
+            <a href="dashboard.html" id="back-dashboard" class="back-btn">&larr; Back to Hub</a>
+            <div class="user-context-pills">
+                <span class="context-pill">🔐 Vault: <strong id="vault-uid-chip">Loading...</strong></span>
+                <span class="context-pill">📡 WhatsApp: <strong id="wa-conn-chip">Checking...</strong></span>
+                <span class="context-pill">🕒 Sync: <strong id="last-sync-label">--:--</strong></span>
+            </div>
+        </div>
+
+        <section class="main-panel liquid-glass" id="main-panel">
+            <!-- Top Dynamic Status Notch -->
+            <div class="top-notch-island">
+                <span class="notch-dot-wrap"><span class="notch-dot" id="notch-dot"></span></span>
+                <span id="notch-status-text">Activity Feed &bull; 0 Logs</span>
+            </div>
+
+            <div class="panel-inner">
+                <div class="hero-header">
+                    <div>
+                        <div class="eyebrow">📊 Module 06 &bull; Telemetry &amp; Audit Trail</div>
+                        <h1 class="page-title">Message History &amp; Logs</h1>
+                        <p class="subtitle">Monitor synced chats, source badges, auto-replies, scheduled dispatches, and zero-byte skipped media events in real time.</p>
+                    </div>
+                    <div class="action-btns">
+                        <button type="button" class="btn btn-ghost" id="live-tail-btn" onclick="toggleLiveTail()">● Live Feed: OFF</button>
+                        <button type="button" class="btn" onclick="loadHistory(true)">🔄 Refresh</button>
+                        <button type="button" class="btn btn-ghost" onclick="exportLogsCsv()">⬇️ CSV</button>
+                        <button type="button" class="btn btn-ghost" onclick="exportLogsJson()">⬇️ JSON</button>
+                        <button type="button" class="btn btn-clear" onclick="clearAllLogs()">🔥 Clear All</button>
+                    </div>
                 </div>
-            </h2>
 
-            <div class="actions-bar">
-                <button type="button" class="btn-alt" style="background: linear-gradient(135deg, var(--accent-indigo), #4f46e5); color: #fff; border-color: rgba(129, 140, 248, 0.45);" onclick="deleteSelectedLogs()">Delete Selected</button>
-                <button type="button" class="btn-danger" onclick="clearAllLogs()">Clear All Logs</button>
-                <span id="selection-count" style="font-size: 0.8rem; color: var(--text-secondary); margin-left: auto;">0 selected</span>
-            </div>
+                <!-- 4 KPI Telemetry Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Stored Logs</div>
+                        <div class="stat-value" id="kpi-total">0</div>
+                        <div class="stat-meta">Rolling 200-entry MongoDB ring</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Chats (In / Out)</div>
+                        <div class="stat-value" id="kpi-chats">0 / 0</div>
+                        <div class="stat-meta" id="kpi-statuses">0 status updates logged</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Automations Fired</div>
+                        <div class="stat-value" id="kpi-auto">0</div>
+                        <div class="stat-meta">Batch, Fallback &amp; Scheduled</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Media Skipped</div>
+                        <div class="stat-value" id="kpi-skipped" style="color: var(--accent-gold-bright);">0</div>
+                        <div class="stat-meta">Zero-byte Render bandwidth saved</div>
+                    </div>
+                </div>
 
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th width="40"><input type="checkbox" id="selectAllCheckbox" onclick="toggleSelectAll()"></th>
-                            <th width="110">Type</th>
-                            <th width="160">Recipient / Sender</th>
-                            <th>Message Content</th>
-                            <th width="115">Timestamp</th>
-                        </tr>
-                    </thead>
-                    <tbody id="logs-table-body">
-                        <tr><td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 30px;">Loading activity logs...</td></tr>
-                    </tbody>
-                </table>
+                <!-- Source Filter Chips + Type Dropdown + Search -->
+                <div class="filter-card">
+                    <div class="filter-row">
+                        <div class="filter-chips" id="source-filter-chips">
+                            <button type="button" class="filter-chip active" data-source="all" onclick="setSourceFilter('all', this)">
+                                All Logs <span class="chip-count" id="cnt-all">0</span>
+                            </button>
+                            <button type="button" class="filter-chip" data-source="saved_contact" onclick="setSourceFilter('saved_contact', this)">
+                                📇 Saved Contacts <span class="chip-count" id="cnt-saved">0</span>
+                            </button>
+                            <button type="button" class="filter-chip" data-source="unsaved" onclick="setSourceFilter('unsaved', this)">
+                                🆕 Unsaved Numbers <span class="chip-count" id="cnt-unsaved">0</span>
+                            </button>
+                            <button type="button" class="filter-chip" data-source="status" onclick="setSourceFilter('status', this)">
+                                ⭕ Status Updates <span class="chip-count" id="cnt-status">0</span>
+                            </button>
+                            <button type="button" class="filter-chip" data-source="media_skipped" onclick="setSourceFilter('media_skipped', this)">
+                                ⏭️ Media Skipped <span class="chip-count" id="cnt-skipped">0</span>
+                            </button>
+                            <button type="button" class="filter-chip" data-source="group_chat" onclick="setSourceFilter('group_chat', this)">
+                                👥 Groups <span class="chip-count" id="cnt-group">0</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="filter-row">
+                        <div class="search-controls">
+                            <select class="type-select" id="type-filter-select" onchange="resetPageAndRender()">
+                                <option value="all">All Event Types</option>
+                                <option value="incoming">Incoming</option>
+                                <option value="outgoing">Outgoing</option>
+                                <option value="status">Status</option>
+                                <option value="batch">Batch Reply</option>
+                                <option value="fallback">Fallback Reply</option>
+                                <option value="scheduled">Scheduled</option>
+                                <option value="special">Special IST</option>
+                                <option value="system">System</option>
+                            </select>
+                            <input type="text" class="search-box" id="history-search" placeholder="Search recipient, phone, or message..." oninput="resetPageAndRender()">
+                            <button type="button" class="btn btn-ghost btn-xs" onclick="resetAllFilters()">Reset</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dynamic Bulk Selection Action Bar -->
+                <div class="bulk-bar" id="bulk-bar">
+                    <span><strong id="bulk-selected-count">0</strong> log(s) selected</span>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-ghost btn-xs" onclick="clearSelections()">Cancel</button>
+                        <button type="button" class="btn btn-danger btn-xs" onclick="deleteSelectedLogs()">🗑️ Delete Selected</button>
+                    </div>
+                </div>
+
+                <!-- Logs Table -->
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width: 42px;"><input type="checkbox" id="select-all-cb" onclick="toggleSelectVisible(this)"></th>
+                                <th>Time (IST)</th>
+                                <th>Type</th>
+                                <th>Backup Source</th>
+                                <th>Recipient</th>
+                                <th>Message Content</th>
+                                <th style="width: 84px;">Inspect</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody">
+                            <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 28px;">Loading logs...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="pagination-bar">
+                    <span id="page-range-label">Showing 0 logs</span>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn btn-ghost btn-xs" id="prev-page-btn" onclick="changePage(-1)">&larr; Prev</button>
+                        <button type="button" class="btn btn-ghost btn-xs" id="next-page-btn" onclick="changePage(1)">Next &rarr;</button>
+                    </div>
+                </div>
             </div>
-        </div>
+        </section>
     </div>
 
-    <div class="modal-overlay" id="log-modal" onclick="closeModal()">
+    <!-- =========================================================================
+         LOG INSPECTOR MODAL
+         ========================================================================= -->
+    <div id="logModal" class="modal" onclick="closeLogModal()">
         <div class="modal-content" onclick="event.stopPropagation()">
-            <h3>🔍 Log Event Inspector</h3>
-            <div class="modal-body" id="modal-details-body"></div>
-            <button type="button" class="modal-close" onclick="closeModal()">Close</button>
-            <div style="clear: both;"></div>
+            <div class="modal-header">
+                <h3>🔍 Log Entry Details</h3>
+                <button type="button" class="close-btn" onclick="closeLogModal()">✕</button>
+            </div>
+            <div class="inspector-meta-grid" id="inspector-meta-grid"></div>
+            <div class="inspector-msg-box" id="inspector-msg-box"></div>
+            <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-emerald btn-xs" id="inspector-copy-btn">📋 Copy Message</button>
+                    <a class="btn btn-ghost btn-xs" id="inspector-wa-link" href="#" target="_blank" rel="noopener" style="text-decoration:none;">💬 Open WhatsApp</a>
+                </div>
+                <button type="button" class="btn btn-danger btn-xs" id="inspector-delete-btn">🗑️ Delete Log</button>
+            </div>
         </div>
     </div>
+
+    <!-- =========================================================================
+         FLOATING 7-ITEM LIQUID GLASS NOTCH DOCK
+         ========================================================================= -->
+    <nav class="notch-dock-wrapper" aria-label="Module Notch Dock">
+        <div class="notch-dock" id="module-notch-dock">
+            <a class="dock-link" data-page="dashboard.html" href="dashboard.html" title="Control Hub">
+                <span class="dock-icon">🏠</span>
+                <span class="dock-label">Hub</span>
+            </a>
+            <a class="dock-link" data-page="vcf.html" href="vcf.html" title="Contacts & VCF">
+                <span class="dock-icon">📂</span>
+                <span class="dock-label">Contacts</span>
+            </a>
+            <a class="dock-link" data-page="fallback.html" href="fallback.html" title="Auto-Reply">
+                <span class="dock-icon">💬</span>
+                <span class="dock-label">Reply</span>
+            </a>
+            <a class="dock-link" data-page="scheduler.html" href="scheduler.html" title="Scheduler">
+                <span class="dock-icon">⏰</span>
+                <span class="dock-label">Schedule</span>
+            </a>
+            <a class="dock-link" data-page="batches.html" href="batches.html" title="Contact Groups">
+                <span class="dock-icon">👥</span>
+                <span class="dock-label">Groups</span>
+            </a>
+            <a class="dock-link" data-page="telegram.html" href="telegram.html" title="Telegram Backup">
+                <span class="dock-icon">🛡️</span>
+                <span class="dock-label">Backup</span>
+            </a>
+            <a class="dock-link active" data-page="analytics.html" href="analytics.html" title="History & Logs">
+                <span class="dock-icon">📊</span>
+                <span class="dock-label">Logs</span>
+            </a>
+        </div>
+    </nav>
 
     <script>
-        let globalLogs = [];
+        /* =========================================================================
+           1. STATE & SAFE HELPERS
+           ========================================================================= */
+        let cachedLogs = [];
+        let activeSourceFilter = 'all';
+        let selectedLogIds = new Set();
+        let currentPage = 1;
+        const PAGE_SIZE = 25;
+        let liveTailTimer = null;
+        let inspectedLogItem = null;
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
 
         function getUserId() {
             const urlParams = new URLSearchParams(window.location.search);
             const userId = urlParams.get('userId') || localStorage.getItem('nexonUserId');
-            if (userId) {
-                document.getElementById('back-dashboard').setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
-            } else {
-                document.getElementById('back-dashboard').setAttribute('href', `/dashboard.html`);
+            const backEl = document.getElementById('back-dashboard');
+            const uidChip = document.getElementById('vault-uid-chip');
+
+            if (userId && userId !== 'undefined' && userId !== 'null') {
+                localStorage.setItem('nexonUserId', userId);
+                if (backEl) backEl.setAttribute('href', `/dashboard.html?userId=${encodeURIComponent(userId)}`);
+                if (uidChip) uidChip.textContent = userId.length > 16 ? userId.slice(0, 14) + '…' : userId;
+
+                document.querySelectorAll('#module-notch-dock .dock-link').forEach(link => {
+                    const base = link.getAttribute('data-page');
+                    link.setAttribute('href', `/${base}?userId=${encodeURIComponent(userId)}`);
+                });
+                return userId;
             }
-            return userId || 'default_user';
+            if (backEl) backEl.setAttribute('href', '/dashboard.html');
+            if (uidChip) uidChip.textContent = 'default_user';
+            return 'default_user';
         }
 
-        async function fetchHistoryLogs() {
-            const activeSelectedIds = Array.from(document.querySelectorAll('.log-checkbox:checked')).map(cb => cb.value);
-            const userId = getUserId();
-            const tbody = document.getElementById('logs-table-body');
-            try {
-                const res = await fetch(`/api/history?userId=${encodeURIComponent(userId)}`);
-                globalLogs = await res.json();
+        function showToast(msg, isError = false) {
+            const stack = document.getElementById('toast-stack');
+            if (!stack) return;
+            const toast = document.createElement('div');
+            toast.className = `toast-item${isError ? ' error' : ''}`;
+            toast.textContent = msg;
+            stack.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(20px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
 
-                if (!Array.isArray(globalLogs) || !globalLogs.length) {
-                    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 30px;">No activity logs recorded yet.</td></tr>`;
-                    document.getElementById('selectAllCheckbox').checked = false;
-                    updateSelectionCount();
-                    return;
+        function formatRelativeTime(isoString) {
+            const diffSec = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000);
+            if (isNaN(diffSec) || diffSec < 0) return 'just now';
+            if (diffSec < 60) return `${diffSec}s ago`;
+            const mins = Math.floor(diffSec / 60);
+            if (mins < 60) return `${mins}m ago`;
+            const hrs = Math.floor(mins / 60);
+            if (hrs < 24) return `${hrs}h ago`;
+            const days = Math.floor(hrs / 24);
+            return `${days}d ago`;
+        }
+
+        function extractPhoneDigits(str) {
+            return String(str || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+        }
+
+        /* =========================================================================
+           2. POINTER SHEEN & AURORA CANVAS
+           ========================================================================= */
+        const mainPanel = document.getElementById('main-panel');
+        if (mainPanel) {
+            mainPanel.addEventListener('pointermove', (e) => {
+                const rect = mainPanel.getBoundingClientRect();
+                mainPanel.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                mainPanel.style.setProperty('--my', `${e.clientY - rect.top}px`);
+            });
+        }
+
+        (function initAuroraCanvas() {
+            const canvas = document.getElementById('aurora-canvas');
+            if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            let w = 0, h = 0;
+            const blobs = [
+                { x: 0.18, y: 0.22, r: 240, dx: 0.00024, dy: 0.00018, color: 'rgba(99, 102, 241, 0.22)' },
+                { x: 0.82, y: 0.30, r: 250, dx: -0.0002, dy: 0.00022, color: 'rgba(16, 185, 129, 0.17)' },
+                { x: 0.50, y: 0.82, r: 260, dx: 0.00018, dy: -0.00022, color: 'rgba(236, 72, 153, 0.14)' }
+            ];
+
+            function resize() {
+                w = canvas.width = window.innerWidth;
+                h = canvas.height = window.innerHeight;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            let t = 0;
+            function frame() {
+                t += 1;
+                ctx.clearRect(0, 0, w, h);
+                for (const b of blobs) {
+                    const cx = (b.x + Math.sin(t * b.dx * 10) * 0.12) * w;
+                    const cy = (b.y + Math.cos(t * b.dy * 10) * 0.12) * h;
+                    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, b.r);
+                    g.addColorStop(0, b.color);
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, b.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+        })();
+
+        /* =========================================================================
+           3. BADGE FORMATTING, KPIS & FILTERING
+           ========================================================================= */
+        function getSourceCode(item) {
+            return item.sourceCode || item.details?.sourceCode || '';
+        }
+
+        function formatSourceBadge(item) {
+            const code = getSourceCode(item);
+            const badgeText = escapeHtml(item.sourceBadge || item.details?.sourceBadge || '');
+            if (code === 'unsaved') {
+                return `<span class="source-pill source-unsaved">${badgeText || '🆕 Unsaved Number'}</span>`;
+            }
+            if (code === 'group_chat') {
+                return `<span class="source-pill source-group">${badgeText || '👥 Group Chat'}</span>`;
+            }
+            if (code === 'saved_contact') {
+                return `<span class="source-pill source-saved">${badgeText || '📇 Saved Contact'}</span>`;
+            }
+            if (code === 'status') {
+                return `<span class="source-pill source-status">${badgeText || '⭕ Status Update'}</span>`;
+            }
+            if (code === 'media_skipped') {
+                return `<span class="source-pill source-skipped">${badgeText || '⏭️ Media Skipped'}</span>`;
+            }
+            if (badgeText) {
+                return `<span class="source-pill source-saved">${badgeText}</span>`;
+            }
+            return `<span class="source-none">—</span>`;
+        }
+
+        function updateKpisAndChipCounts() {
+            let incoming = 0, outgoing = 0, statuses = 0, autos = 0;
+            let cntSaved = 0, cntUnsaved = 0, cntStatus = 0, cntSkipped = 0, cntGroup = 0;
+
+            for (const item of cachedLogs) {
+                const t = item.type || '';
+                if (t === 'incoming') incoming++;
+                else if (t === 'outgoing') outgoing++;
+                else if (t === 'status') statuses++;
+                else if (['batch', 'fallback', 'scheduled', 'special'].includes(t)) autos++;
+
+                const code = getSourceCode(item);
+                if (code === 'saved_contact') cntSaved++;
+                else if (code === 'unsaved') cntUnsaved++;
+                else if (code === 'status') cntStatus++;
+                else if (code === 'media_skipped') cntSkipped++;
+                else if (code === 'group_chat') cntGroup++;
+            }
+
+            document.getElementById('kpi-total').textContent = cachedLogs.length;
+            document.getElementById('kpi-chats').textContent = `${incoming} / ${outgoing}`;
+            document.getElementById('kpi-statuses').textContent = `${statuses} status update(s) logged`;
+            document.getElementById('kpi-auto').textContent = autos;
+            document.getElementById('kpi-skipped').textContent = cntSkipped;
+
+            document.getElementById('cnt-all').textContent = cachedLogs.length;
+            document.getElementById('cnt-saved').textContent = cntSaved;
+            document.getElementById('cnt-unsaved').textContent = cntUnsaved;
+            document.getElementById('cnt-status').textContent = cntStatus;
+            document.getElementById('cnt-skipped').textContent = cntSkipped;
+            document.getElementById('cnt-group').textContent = cntGroup;
+
+            const notchText = document.getElementById('notch-status-text');
+            if (notchText) {
+                notchText.textContent = liveTailTimer
+                    ? `Live Feed ON • ${cachedLogs.length} Logs`
+                    : `Activity Feed • ${cachedLogs.length} Logs`;
+            }
+        }
+
+        function setSourceFilter(filterVal, btnEl) {
+            activeSourceFilter = filterVal;
+            document.querySelectorAll('#source-filter-chips .filter-chip').forEach(c => c.classList.remove('active'));
+            if (btnEl) btnEl.classList.add('active');
+            resetPageAndRender();
+        }
+
+        function resetAllFilters() {
+            activeSourceFilter = 'all';
+            document.querySelectorAll('#source-filter-chips .filter-chip').forEach(c => {
+                c.classList.toggle('active', c.getAttribute('data-source') === 'all');
+            });
+            document.getElementById('type-filter-select').value = 'all';
+            document.getElementById('history-search').value = '';
+            resetPageAndRender();
+        }
+
+        function resetPageAndRender() {
+            currentPage = 1;
+            renderFilteredHistory();
+        }
+
+        function getFilteredLogs() {
+            const typeFilter = document.getElementById('type-filter-select')?.value || 'all';
+            const query = (document.getElementById('history-search')?.value || '').trim().toLowerCase();
+
+            return cachedLogs.filter(item => {
+                const code = getSourceCode(item);
+                const matchesSource = activeSourceFilter === 'all' || code === activeSourceFilter;
+                const matchesType = typeFilter === 'all' || item.type === typeFilter;
+                const displayRecipient = String(item.details?.contactName || item.recipient || '').toLowerCase();
+                const msgText = String(item.message || '').toLowerCase();
+                const matchesSearch = !query || displayRecipient.includes(query) || msgText.includes(query);
+                return matchesSource && matchesType && matchesSearch;
+            });
+        }
+
+        function updateBulkBar() {
+            const bar = document.getElementById('bulk-bar');
+            const cnt = document.getElementById('bulk-selected-count');
+            if (cnt) cnt.textContent = selectedLogIds.size;
+            if (bar) bar.classList.toggle('visible', selectedLogIds.size > 0);
+        }
+
+        function clearSelections() {
+            selectedLogIds.clear();
+            const masterCb = document.getElementById('select-all-cb');
+            if (masterCb) masterCb.checked = false;
+            updateBulkBar();
+            renderFilteredHistory();
+        }
+
+        function changePage(delta) {
+            const total = getFilteredLogs().length;
+            const maxPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            currentPage = Math.min(maxPage, Math.max(1, currentPage + delta));
+            renderFilteredHistory();
+        }
+
+        function renderFilteredHistory() {
+            const tbody = document.getElementById('history-tbody');
+            const rangeLabel = document.getElementById('page-range-label');
+            const prevBtn = document.getElementById('prev-page-btn');
+            const nextBtn = document.getElementById('next-page-btn');
+
+            const filtered = getFilteredLogs();
+            const total = filtered.length;
+            const maxPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            if (currentPage > maxPage) currentPage = maxPage;
+
+            const startIdx = (currentPage - 1) * PAGE_SIZE;
+            const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+            if (!total) {
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">No matching history logs found.</td></tr>`;
+                rangeLabel.textContent = 'Showing 0 logs';
+                prevBtn.disabled = true;
+                nextBtn.disabled = true;
+                document.getElementById('select-all-cb').checked = false;
+                updateBulkBar();
+                return;
+            }
+
+            const allVisibleSelected = pageItems.every(item => selectedLogIds.has(item.id));
+            document.getElementById('select-all-cb').checked = allVisibleSelected;
+
+            tbody.innerHTML = pageItems.map(item => {
+                const istTime = new Date(item.timestamp).toLocaleString('en-IN', {
+                    timeZone: 'Asia/Kolkata',
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true
+                });
+                const relTime = formatRelativeTime(item.timestamp);
+                const safeType = escapeHtml(item.type || 'system');
+                const badgeClass = `badge-${safeType.replace(/[^a-z0-9_-]/gi, '')}`;
+                const recipientDisplay = escapeHtml(item.details?.contactName || item.recipient || '—');
+                const safeMsg = escapeHtml(item.message || '');
+                const safeId = escapeHtml(item.id);
+                const checked = selectedLogIds.has(item.id) ? 'checked' : '';
+
+                return `
+                    <tr>
+                        <td><input type="checkbox" class="log-cb" data-log-id="${safeId}" ${checked}></td>
+                        <td class="time-cell">
+                            ${escapeHtml(istTime)}
+                            <span class="time-rel">${escapeHtml(relTime)}</span>
+                        </td>
+                        <td><span class="badge ${badgeClass}">${safeType}</span></td>
+                        <td>${formatSourceBadge(item)}</td>
+                        <td class="recipient-cell">${recipientDisplay}</td>
+                        <td class="msg-cell"><div class="msg-truncate">${safeMsg}</div></td>
+                        <td>
+                            <button type="button" class="btn btn-ghost btn-xs" data-inspect-id="${safeId}">View</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            rangeLabel.textContent = `Showing ${startIdx + 1}–${startIdx + pageItems.length} of ${total} matching log(s) • Page ${currentPage}/${maxPage}`;
+            prevBtn.disabled = currentPage <= 1;
+            nextBtn.disabled = currentPage >= maxPage;
+            updateBulkBar();
+        }
+
+        /* Event Delegation for Table Checkboxes & Inspector Buttons */
+        document.getElementById('history-tbody').addEventListener('click', (e) => {
+            const cb = e.target.closest('.log-cb');
+            if (cb) {
+                const id = cb.getAttribute('data-log-id');
+                if (cb.checked) selectedLogIds.add(id);
+                else selectedLogIds.delete(id);
+                updateBulkBar();
+                return;
+            }
+            const inspectBtn = e.target.closest('[data-inspect-id]');
+            if (inspectBtn) {
+                openLogModal(inspectBtn.getAttribute('data-inspect-id'));
+            }
+        });
+
+        function toggleSelectVisible(source) {
+            const filtered = getFilteredLogs();
+            const startIdx = (currentPage - 1) * PAGE_SIZE;
+            const visible = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+            visible.forEach(item => {
+                if (source.checked) selectedLogIds.add(item.id);
+                else selectedLogIds.delete(item.id);
+            });
+            renderFilteredHistory();
+        }
+
+        /* =========================================================================
+           4. LOG INSPECTOR MODAL
+           ========================================================================= */
+        function openLogModal(logId) {
+            const item = cachedLogs.find(x => x.id === logId);
+            if (!item) return;
+            inspectedLogItem = item;
+
+            const istFull = new Date(item.timestamp).toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                dateStyle: 'medium',
+                timeStyle: 'medium'
+            });
+            const recipientName = item.details?.contactName || item.recipient || '—';
+            const digits = extractPhoneDigits(item.recipient);
+
+            document.getElementById('inspector-meta-grid').innerHTML = `
+                <div class="inspector-meta-box">
+                    <span>Timestamp (IST)</span>
+                    <strong style="font-size:0.82rem;">${escapeHtml(istFull)}</strong>
+                </div>
+                <div class="inspector-meta-box">
+                    <span>Type &amp; Source</span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                        <span class="badge badge-${escapeHtml(item.type || 'system')}">${escapeHtml(item.type || 'system')}</span>
+                        ${formatSourceBadge(item)}
+                    </div>
+                </div>
+                <div class="inspector-meta-box">
+                    <span>Contact / Recipient</span>
+                    <strong style="font-size:0.82rem; color:var(--accent-indigo-bright);">${escapeHtml(recipientName)}</strong>
+                </div>
+                <div class="inspector-meta-box">
+                    <span>Raw JID / Target</span>
+                    <strong style="font-size:0.78rem; font-family:monospace; color:var(--text-secondary); word-break:break-all;">${escapeHtml(item.recipient || '—')}</strong>
+                </div>
+            `;
+
+            document.getElementById('inspector-msg-box').textContent = item.message || '';
+
+            const waLink = document.getElementById('inspector-wa-link');
+            if (digits.length >= 10) {
+                waLink.href = `https://wa.me/${encodeURIComponent(digits)}`;
+                waLink.style.display = 'inline-flex';
+            } else {
+                waLink.style.display = 'none';
+            }
+
+            document.getElementById('logModal').style.display = 'flex';
+        }
+
+        function closeLogModal() {
+            document.getElementById('logModal').style.display = 'none';
+            inspectedLogItem = null;
+        }
+
+        document.getElementById('inspector-copy-btn').addEventListener('click', async () => {
+            if (!inspectedLogItem) return;
+            try {
+                await navigator.clipboard.writeText(inspectedLogItem.message || '');
+                showToast('📋 Message copied to clipboard!');
+            } catch (e) {}
+        });
+
+        document.getElementById('inspector-delete-btn').addEventListener('click', async () => {
+            if (!inspectedLogItem) return;
+            const targetId = inspectedLogItem.id;
+            if (!confirm('Delete this log entry permanently?')) return;
+            const userId = getUserId();
+            try {
+                const res = await fetch('/api/history/delete-batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, ids: [targetId] })
+                });
+                const data = await res.json();
+                closeLogModal();
+                selectedLogIds.delete(targetId);
+                showToast('🗑️ ' + (data.status || 'Log deleted.'));
+                await loadHistory();
+            } catch (err) {
+                showToast('❌ Delete failed.', true);
+            }
+        });
+
+        /* =========================================================================
+           5. API LOAD, LIVE POLLING, DELETE & EXPORT
+           ========================================================================= */
+        function toggleLiveTail() {
+            const btn = document.getElementById('live-tail-btn');
+            const dot = document.getElementById('notch-dot');
+            if (liveTailTimer) {
+                clearInterval(liveTailTimer);
+                liveTailTimer = null;
+                btn.textContent = '● Live Feed: OFF';
+                btn.classList.remove('btn-live-on');
+                dot.classList.remove('live');
+                updateKpisAndChipCounts();
+                showToast('⏸️ Live auto-refresh paused.');
+            } else {
+                liveTailTimer = setInterval(() => loadHistory(false), 5000);
+                btn.textContent = '● Live Feed: ON (5s)';
+                btn.classList.add('btn-live-on');
+                dot.classList.add('live');
+                updateKpisAndChipCounts();
+                showToast('🟢 Live Feed enabled (syncing every 5s).');
+            }
+        }
+
+        async function loadHistory(showFeedback = false) {
+            const userId = getUserId();
+            try {
+                const [histRes, statusRes] = await Promise.all([
+                    fetch(`/api/history?userId=${encodeURIComponent(userId)}`),
+                    fetch(`/api/status?userId=${encodeURIComponent(userId)}`)
+                ]);
+                const data = await histRes.json();
+                const statusData = await statusRes.json();
+
+                cachedLogs = Array.isArray(data) ? data : [];
+
+                const validIds = new Set(cachedLogs.map(x => x.id));
+                for (const id of Array.from(selectedLogIds)) {
+                    if (!validIds.has(id)) selectedLogIds.delete(id);
                 }
 
-                tbody.innerHTML = '';
-                globalLogs.forEach((log, index) => {
-                    let badgeClass = 'badge-system';
-                    if (log.type === 'batch') badgeClass = 'badge-batch';
-                    else if (log.type === 'fallback') badgeClass = 'badge-fallback';
-                    else if (log.type === 'scheduled') badgeClass = 'badge-scheduled';
-                    else if (log.type === 'incoming') badgeClass = 'badge-incoming';
-                    else if (log.type === 'outgoing') badgeClass = 'badge-outgoing';
+                const waChip = document.getElementById('wa-conn-chip');
+                if (waChip) {
+                    waChip.textContent = statusData.status === 'connected' ? 'Connected' : (statusData.status || 'Disconnected');
+                    waChip.style.color = statusData.status === 'connected' ? 'var(--accent-emerald-bright)' : 'var(--accent-gold-bright)';
+                }
 
-                    const logId = log.id || index;
-                    const isChecked = activeSelectedIds.includes(logId.toString()) ? 'checked' : '';
+                document.getElementById('last-sync-label').textContent =
+                    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-                    tbody.innerHTML += `
-                        <tr>
-                            <td onclick="event.stopPropagation()">
-                                <input type="checkbox" class="log-checkbox" value="${logId}" ${isChecked} onchange="updateSelectionCount()">
-                            </td>
-                            <td><span class="history-badge ${badgeClass}">${log.type || 'system'}</span></td>
-                            <td style="color: var(--accent-indigo-bright); font-family: monospace;">${log.recipient || 'N/A'}</td>
-                            <td style="color: var(--text-primary); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(log.message || '')}">${escapeHtml(log.message || '')}</td>
-                            <td style="color: var(--text-secondary); font-size: 0.76rem;">${log.timestamp ? new Date(log.timestamp).toLocaleTimeString() : ''}</td>
-                        </tr>
-                    `;
-                });
-
-                const rows = tbody.querySelectorAll('tr');
-                rows.forEach((row, index) => {
-                    row.style.cursor = 'pointer';
-                    row.onclick = (e) => {
-                        if (e.target.tagName !== 'INPUT') openLogDetails(index);
-                    };
-                });
-
-                updateSelectionCount();
-            } catch (e) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--accent-crimson); padding: 30px;">Failed to load live logs.</td></tr>`;
+                updateKpisAndChipCounts();
+                renderFilteredHistory();
+                if (showFeedback) showToast(`🔄 Synced ${cachedLogs.length} log(s).`);
+            } catch (err) {
+                console.error(err);
+                if (showFeedback) showToast('❌ Failed to fetch history logs.', true);
             }
-        }
-
-        function toggleSelectAll() {
-            const selectAll = document.getElementById('selectAllCheckbox');
-            const checkboxes = document.querySelectorAll('.log-checkbox');
-            checkboxes.forEach(cb => cb.checked = selectAll.checked);
-            updateSelectionCount();
-        }
-
-        function updateSelectionCount() {
-            const checkboxes = document.querySelectorAll('.log-checkbox');
-            const checkedBoxes = document.querySelectorAll('.log-checkbox:checked');
-            const selectAll = document.getElementById('selectAllCheckbox');
-            selectAll.checked = checkboxes.length > 0 && checkedBoxes.length === checkboxes.length;
-            document.getElementById('selection-count').textContent = `${checkedBoxes.length} selected`;
         }
 
         async function deleteSelectedLogs() {
-            const checkedBoxes = document.querySelectorAll('.log-checkbox:checked');
-            if (checkedBoxes.length === 0) {
-                alert('⚠️ Please select at least one log row to delete.');
-                return;
-            }
-            if (!confirm(`Are you sure you want to delete ${checkedBoxes.length} selected log(s)?`)) return;
-
             const userId = getUserId();
-            const idsToDelete = Array.from(checkedBoxes).map(cb => cb.value);
+            const ids = Array.from(selectedLogIds);
+            if (!ids.length) return showToast('⚠️ Please select at least one log to delete.', true);
+            if (!confirm(`Delete ${ids.length} selected log(s)?`)) return;
 
             try {
-                const res = await fetch(`/api/history/delete-batch?userId=${encodeURIComponent(userId)}`, {
+                const res = await fetch('/api/history/delete-batch', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ids: idsToDelete })
+                    body: JSON.stringify({ userId, ids })
                 });
                 const data = await res.json();
-                if (res.ok) fetchHistoryLogs();
-                else alert('❌ Failed: ' + (data.status || 'Unknown error'));
+                selectedLogIds.clear();
+                showToast('🗑️ ' + (data.status || 'Selected logs deleted!'));
+                await loadHistory();
             } catch (err) {
-                alert('❌ Network error while deleting selected logs.');
+                showToast('❌ Failed to delete logs.', true);
             }
         }
 
         async function clearAllLogs() {
-            if (!confirm('⚠️ Are you sure you want to clear ALL activity logs permanently from database and memory?')) return;
-
             const userId = getUserId();
+            if (!confirm('⚠️ Are you sure you want to permanently clear ALL message history logs?')) return;
+
             try {
-                const res = await fetch(`/api/history/delete-batch?userId=${encodeURIComponent(userId)}`, {
+                const res = await fetch('/api/history/delete-batch', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ clearAll: true })
+                    body: JSON.stringify({ userId, clearAll: true })
                 });
                 const data = await res.json();
-                if (res.ok) fetchHistoryLogs();
-                else alert('❌ Failed: ' + (data.status || 'Unknown error'));
+                selectedLogIds.clear();
+                showToast('🔥 ' + (data.status || 'All logs cleared!'));
+                await loadHistory();
             } catch (err) {
-                alert('❌ Network error while clearing logs.');
+                showToast('❌ Failed to clear logs.', true);
             }
         }
 
-        function openLogDetails(index) {
-            const log = globalLogs[index];
-            if (!log) return;
-            const dt = log.timestamp ? new Date(log.timestamp) : new Date();
-            document.getElementById('modal-details-body').innerHTML = `
-                <p><span>Event ID:</span> ${log.id || 'N/A'}</p>
-                <p><span>Type:</span> <strong style="color: var(--accent-indigo-bright); text-transform:uppercase;">${log.type || 'system'}</strong></p>
-                <p><span>Date:</span> ${dt.toLocaleDateString()}</p>
-                <p><span>Time:</span> ${dt.toLocaleTimeString()}</p>
-                <p><span>Recipient / Target:</span> ${log.recipient || 'N/A'}</p>
-                <p><span>Message / Content:</span><br><div style="background: rgba(6,8,14,0.92); padding: 12px; border-radius: 10px; border: 1px solid var(--border-subtle); margin-top: 6px; color: var(--accent-indigo-bright);">${escapeHtml(log.message || 'No message content')}</div></p>
-                ${log.details && Object.keys(log.details).length ? `<p style="margin-top:10px;"><span>Extra Details:</span><br><pre style="font-size:0.78rem; color:var(--accent-emerald-bright); background:rgba(6,8,14,0.92); padding:10px; border-radius:10px; overflow-x:auto;">${JSON.stringify(log.details, null, 2)}</pre></p>` : ''}
-            `;
-            document.getElementById('log-modal').style.display = 'flex';
+        function triggerDownload(filename, content, mime) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
-        function closeModal() { document.getElementById('log-modal').style.display = 'none'; }
+        function exportLogsCsv() {
+            const rowsToExport = getFilteredLogs();
+            if (!rowsToExport.length) return showToast('⚠️ No matching logs to export.', true);
+            const csvRows = [['Time (IST)', 'Type', 'Source', 'Recipient', 'Message']];
+            for (const item of rowsToExport) {
+                const time = new Date(item.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+                const cols = [
+                    time,
+                    item.type || '',
+                    item.sourceBadge || item.details?.sourceBadge || getSourceCode(item),
+                    item.details?.contactName || item.recipient || '',
+                    item.message || ''
+                ].map(v => `"${String(v).replace(/"/g, '""')}"`);
+                csvRows.push(cols);
+            }
+            triggerDownload(`nexon_logs_${Date.now()}.csv`, csvRows.map(r => r.join(',')).join('\n'), 'text/csv;charset=utf-8');
+            showToast(`⬇️ Exported ${rowsToExport.length} log(s) as CSV.`);
+        }
 
-        function escapeHtml(text) {
-            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        function exportLogsJson() {
+            const rowsToExport = getFilteredLogs();
+            if (!rowsToExport.length) return showToast('⚠️ No matching logs to export.', true);
+            triggerDownload(`nexon_logs_${Date.now()}.json`, JSON.stringify(rowsToExport, null, 2), 'application/json');
+            showToast(`⬇️ Exported ${rowsToExport.length} log(s) as JSON.`);
         }
 
         window.onload = () => {
             getUserId();
-            fetchHistoryLogs();
-            setInterval(fetchHistoryLogs, 10000);
+            loadHistory();
         };
     </script>
 </body>

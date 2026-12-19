@@ -2,54 +2,171 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>NEXON // Multi-User Gateway</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NEXON // Liquid Glass Multi-User Gateway</title>
     <style>
+        /* =========================================================================
+           1. LIQUID GLASS DESIGN TOKENS & COLOR SYSTEM
+           ========================================================================= */
         :root {
-            --bg-obsidian: #06080e;
-            --bg-card: rgba(15, 21, 36, 0.92);
-            --border-subtle: rgba(148, 163, 184, 0.14);
-            --border-indigo: rgba(99, 102, 241, 0.48);
+            --bg-void: #03060d;
+            --bg-deep: #070d1d;
+            --glass-base: rgba(16, 24, 44, 0.48);
+            --glass-elevated: rgba(22, 33, 60, 0.62);
+            --glass-dock: rgba(10, 16, 32, 0.66);
+            --glass-input: rgba(5, 9, 20, 0.68);
+            --glass-border: rgba(255, 255, 255, 0.14);
+            --glass-border-strong: rgba(255, 255, 255, 0.26);
+            --glass-specular: rgba(255, 255, 255, 0.38);
+            --glass-inner-bottom: rgba(255, 255, 255, 0.06);
+
             --accent-indigo: #6366f1;
-            --accent-indigo-bright: #818cf8;
+            --accent-indigo-bright: #93c5fd;
+            --accent-cyan: #38bdf8;
             --accent-emerald: #10b981;
             --accent-emerald-bright: #34d399;
+            --accent-gold: #f59e0b;
+            --accent-gold-bright: #fbbf24;
             --accent-crimson: #ef4444;
-            --accent-crimson-bright: #f43f5e;
+            --accent-crimson-bright: #fb7185;
+            --accent-violet: #a855f7;
+
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --shadow-deck: 0 24px 60px rgba(0, 0, 0, 0.78);
-            --shadow-indigo: 0 0 28px rgba(99, 102, 241, 0.25);
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --shadow-portal:
+                0 34px 90px rgba(0, 0, 0, 0.78),
+                0 0 44px rgba(99, 102, 241, 0.16),
+                inset 0 1px 0 var(--glass-specular),
+                inset 0 -1px 0 var(--glass-inner-bottom);
+            --shadow-dock:
+                0 24px 64px rgba(0, 0, 0, 0.78),
+                0 0 32px rgba(56, 189, 248, 0.16),
+                inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            --shadow-card:
+                0 14px 36px rgba(0, 0, 0, 0.45),
+                inset 0 1px 0 rgba(255, 255, 255, 0.22);
+
+            --radius-portal: 32px;
+            --radius-card: 20px;
+            --radius-input: 14px;
+            --radius-pill: 999px;
+
             --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
             --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
+        /* =========================================================================
+           2. RESET & BASE LAYOUT
+           ========================================================================= */
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
         }
 
+        html {
+            scroll-behavior: smooth;
+            -webkit-text-size-adjust: 100%;
+        }
+
         body {
-            background-color: var(--bg-obsidian);
-            background-image:
-                radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.2), transparent 44%),
-                radial-gradient(circle at 84% 18%, rgba(16, 185, 129, 0.13), transparent 42%),
-                linear-gradient(180deg, #06080e 0%, #090d18 60%, #06080e 100%);
+            background-color: var(--bg-void);
             color: var(--text-primary);
-            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
             min-height: 100vh;
             display: flex;
-            justify-content: center;
+            flex-direction: column;
             align-items: center;
-            padding: 24px 16px;
+            justify-content: center;
+            padding: 28px 18px 118px;
             overflow-x: hidden;
+            position: relative;
+        }
+
+        /* =========================================================================
+           3. AMBIENT LIQUID AURORA, CAUSTIC MESH & ANIMATED CANVAS
+           ========================================================================= */
+        .ambient-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 15% 14%, rgba(99, 102, 241, 0.34), transparent 44%),
+                radial-gradient(circle at 86% 18%, rgba(16, 185, 129, 0.24), transparent 42%),
+                radial-gradient(circle at 50% 92%, rgba(56, 189, 248, 0.22), transparent 48%),
+                linear-gradient(165deg, #03060d 0%, #081024 52%, #040711 100%);
+        }
+
+        #aurora-canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.55;
+        }
+
+        .ambient-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+            background-size: 46px 46px;
+            mask-image: radial-gradient(ellipse 85% 75% at 50% 40%, #000 50%, transparent 100%);
+        }
+
+        .liquid-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(95px);
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.52;
+            animation: orbDrift 18s ease-in-out infinite alternate;
+        }
+
+        .orb-alpha {
+            width: 380px;
+            height: 380px;
+            top: -110px;
+            left: -80px;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.48), rgba(56, 189, 248, 0.16));
+        }
+
+        .orb-beta {
+            width: 340px;
+            height: 340px;
+            top: 22%;
+            right: -95px;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.36), rgba(56, 189, 248, 0.14));
+            animation-delay: -6s;
+        }
+
+        .orb-gamma {
+            width: 330px;
+            height: 330px;
+            bottom: -90px;
+            left: 26%;
+            background: radial-gradient(circle, rgba(168, 85, 247, 0.28), rgba(56, 189, 248, 0.18));
+            animation-delay: -11s;
+        }
+
+        @keyframes orbDrift {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            50% { transform: translate3d(26px, -20px, 0) scale(1.08); }
+            100% { transform: translate3d(-20px, 24px, 0) scale(0.95); }
         }
 
         @keyframes portalEnter {
             from {
                 opacity: 0;
-                transform: translateY(20px) scale(0.98);
+                transform: translateY(24px) scale(0.97);
             }
             to {
                 opacity: 1;
@@ -57,34 +174,90 @@
             }
         }
 
-        @keyframes sectionSwitch {
+        @keyframes panelReveal {
             from {
                 opacity: 0;
-                transform: translateY(10px);
+                transform: translateY(12px) scale(0.99);
             }
             to {
                 opacity: 1;
-                transform: translateY(0);
+                transform: translateY(0) scale(1);
             }
         }
 
-        @keyframes pulseGlow {
-            0%, 100% { box-shadow: 0 0 18px rgba(99, 102, 241, 0.22); }
-            50% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.24); }
+        @keyframes shimmerSweep {
+            0% { transform: translateX(-140%) skewX(-20deg); }
+            100% { transform: translateX(280%) skewX(-20deg); }
+        }
+
+        @keyframes pulseRing {
+            0% { transform: scale(1); opacity: 0.9; }
+            75% { transform: scale(2.3); opacity: 0; }
+            100% { transform: scale(2.3); opacity: 0; }
+        }
+
+        @keyframes spinLoader {
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(-14px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* =========================================================================
+           4. LIQUID GLASS SURFACE PRIMITIVES
+           ========================================================================= */
+        .liquid-glass {
+            background: linear-gradient(
+                150deg,
+                rgba(255, 255, 255, 0.12) 0%,
+                rgba(17, 26, 48, 0.56) 44%,
+                rgba(8, 14, 29, 0.72) 100%
+            );
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(28px) saturate(190%);
+            -webkit-backdrop-filter: blur(28px) saturate(190%);
+            box-shadow: var(--shadow-portal);
+            position: relative;
+        }
+
+        .liquid-glass::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: radial-gradient(
+                420px circle at var(--mx, 50%) var(--my, 0%),
+                rgba(255, 255, 255, 0.13),
+                transparent 60%
+            );
+            opacity: 0;
+            transition: opacity 0.35s ease;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .liquid-glass:hover::after {
+            opacity: 1;
+        }
+
+        /* =========================================================================
+           5. MAIN GATEWAY SHELL & TOP DYNAMIC NOTCH
+           ========================================================================= */
+        .gateway-stage {
+            width: 100%;
+            max-width: 540px;
+            position: relative;
+            z-index: 2;
+            animation: portalEnter 0.7s var(--ease-smooth) both;
         }
 
         .portal-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-subtle);
-            border-radius: 22px;
-            padding: 34px 30px;
-            width: 100%;
-            max-width: 450px;
-            box-shadow: var(--shadow-deck), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-            backdrop-filter: blur(18px);
-            position: relative;
+            border-radius: var(--radius-portal);
+            padding: 46px 34px 32px;
             overflow: hidden;
-            animation: portalEnter 0.65s var(--ease-smooth) both, pulseGlow 6s ease-in-out infinite;
+            transition: max-width 0.4s var(--ease-smooth), transform 0.35s var(--ease-smooth);
         }
 
         .portal-card::before {
@@ -92,61 +265,186 @@
             position: absolute;
             top: 0;
             left: 0;
-            right: 0;
-            height: 3px;
-            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-emerald));
+            width: 36%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.055), transparent);
+            animation: shimmerSweep 9s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
         }
 
-        .eyebrow {
-            font-size: 0.7rem;
+        .portal-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Sculpted Top Dynamic Status Notch */
+        .top-notch-island {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            min-width: 235px;
+            height: 30px;
+            padding: 0 18px;
+            border-bottom-left-radius: 18px;
+            border-bottom-right-radius: 18px;
+            background: rgba(3, 6, 14, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-top: none;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            z-index: 4;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            white-space: nowrap;
+        }
+
+        .notch-pulse-wrap {
+            position: relative;
+            width: 8px;
+            height: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .notch-pulse-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 10px var(--accent-emerald-bright);
+        }
+
+        .notch-pulse-dot::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: var(--accent-emerald-bright);
+            animation: pulseRing 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+
+        .brand-header {
+            text-align: center;
+            margin-bottom: 22px;
+        }
+
+        .eyebrow-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.69rem;
             font-weight: 700;
             letter-spacing: 0.14em;
             text-transform: uppercase;
             color: var(--accent-indigo-bright);
-            text-align: center;
-            margin-bottom: 6px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+            padding: 5px 13px;
+            border-radius: var(--radius-pill);
+            margin-bottom: 10px;
         }
 
-        h2 {
-            font-size: 1.75rem;
+        h1.portal-title {
+            font-size: clamp(1.65rem, 4vw, 2.08rem);
             font-weight: 800;
-            letter-spacing: -0.02em;
-            text-align: center;
-            background: linear-gradient(120deg, #ffffff 15%, #c7d2fe 60%, #6ee7b7 100%);
+            letter-spacing: -0.025em;
+            background: linear-gradient(120deg, #ffffff 10%, #bae6fd 55%, #6ee7b7 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
+            line-height: 1.15;
         }
 
-        .subtitle {
-            font-size: 0.8rem;
+        .portal-subtitle {
+            font-size: 0.84rem;
             color: var(--text-secondary);
-            text-align: center;
-            margin-top: 6px;
-            margin-bottom: 22px;
+            margin-top: 7px;
+            line-height: 1.45;
         }
 
+        /* =========================================================================
+           6. ACTIVE SESSION RESUME BANNER (SAFE MULTI-USER SWITCHING)
+           ========================================================================= */
+        .session-banner {
+            display: none;
+            margin-bottom: 20px;
+            padding: 15px 16px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(56, 189, 248, 0.12));
+            border: 1px solid rgba(52, 211, 153, 0.42);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+            animation: panelReveal 0.35s var(--ease-smooth) both;
+        }
+
+        .session-banner.visible {
+            display: block;
+        }
+
+        .session-banner-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .session-user-meta {
+            font-size: 0.8rem;
+            color: var(--text-primary);
+            word-break: break-all;
+        }
+
+        .session-user-meta span {
+            display: block;
+            font-size: 0.7rem;
+            color: var(--accent-emerald-bright);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 2px;
+        }
+
+        .session-banner-actions {
+            display: grid;
+            grid-template-columns: 1.4fr 1fr;
+            gap: 8px;
+        }
+
+        /* =========================================================================
+           7. SEGMENTED AUTH TABS (INSIDE PORTAL)
+           ========================================================================= */
         .tabs {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 8px;
-            background: rgba(6, 8, 14, 0.85);
-            border: 1px solid var(--border-subtle);
+            background: rgba(4, 8, 18, 0.62);
+            border: 1px solid var(--glass-border);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
             padding: 6px;
-            border-radius: 14px;
+            border-radius: 16px;
             margin-bottom: 22px;
-            position: relative;
         }
 
         .tab {
             padding: 10px 12px;
             text-align: center;
-            color: var(--text-secondary);
+            color: var(--text-muted);
             cursor: pointer;
-            font-size: 0.82rem;
+            font-size: 0.8rem;
             font-weight: 700;
-            letter-spacing: 0.05em;
+            letter-spacing: 0.06em;
             text-transform: uppercase;
-            border-radius: 10px;
+            border-radius: 11px;
+            border: 1px solid transparent;
             transition: all 0.28s var(--ease-smooth);
             user-select: none;
         }
@@ -156,11 +454,22 @@
         }
 
         .tab.active {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.26), rgba(16, 185, 129, 0.16));
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.36), rgba(16, 185, 129, 0.24));
             color: #ffffff;
-            border: 1px solid rgba(129, 140, 248, 0.45);
-            box-shadow: 0 6px 18px rgba(99, 102, 241, 0.24);
-            transform: translateY(-1px);
+            border-color: rgba(147, 197, 253, 0.5);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+
+        /* =========================================================================
+           8. VIEW PANELS (SIGNUP, LOGIN, FEATURES, LINK GUIDE)
+           ========================================================================= */
+        .view-panel {
+            display: none;
+        }
+
+        .view-panel.active {
+            display: block;
+            animation: panelReveal 0.38s var(--ease-smooth) both;
         }
 
         .form-section {
@@ -169,169 +478,857 @@
 
         .form-section.active {
             display: block;
-            animation: sectionSwitch 0.35s var(--ease-smooth) both;
+            animation: panelReveal 0.34s var(--ease-smooth) both;
         }
 
         .form-group {
             margin-bottom: 16px;
         }
 
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 7px;
+        }
+
         label {
             display: block;
-            font-size: 0.74rem;
+            font-size: 0.72rem;
             font-weight: 700;
             color: var(--text-secondary);
             text-transform: uppercase;
             letter-spacing: 0.08em;
-            margin-bottom: 7px;
         }
 
-        input {
+        .forgot-link {
+            background: none;
+            border: none;
+            color: var(--accent-indigo-bright);
+            font-size: 0.74rem;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 0;
+            transition: color 0.2s ease;
+        }
+
+        .forgot-link:hover {
+            color: #ffffff;
+            text-decoration: underline;
+        }
+
+        .input-shell {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 14px;
+            font-size: 0.95rem;
+            opacity: 0.75;
+            pointer-events: none;
+        }
+
+        input[type="email"],
+        input[type="password"],
+        input[type="text"] {
             width: 100%;
-            background: rgba(6, 8, 14, 0.92);
-            border: 1px solid var(--border-subtle);
-            padding: 12px 14px;
-            border-radius: 11px;
+            background: var(--glass-input);
+            border: 1px solid var(--glass-border);
+            padding: 13px 44px 13px 40px;
+            border-radius: var(--radius-input);
             color: var(--text-primary);
             font-size: 0.92rem;
             outline: none;
-            transition: all 0.25s var(--ease-smooth);
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+        }
+
+        input::placeholder {
+            color: var(--text-dim);
         }
 
         input:focus {
             border-color: var(--accent-indigo-bright);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
-            transform: translateY(-1px);
+            background: rgba(7, 12, 26, 0.85);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
         }
 
+        .eye-btn {
+            position: absolute;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-secondary);
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.88rem;
+            transition: all 0.2s ease;
+        }
+
+        .eye-btn:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        /* Live Password Strength Meter */
+        .strength-wrap {
+            margin-top: 8px;
+        }
+
+        .strength-bars {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-bottom: 5px;
+        }
+
+        .strength-bar {
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            transition: background 0.28s ease, box-shadow 0.28s ease;
+        }
+
+        .strength-bar.weak { background: var(--accent-crimson); box-shadow: 0 0 8px rgba(239, 68, 68, 0.45); }
+        .strength-bar.fair { background: var(--accent-gold); box-shadow: 0 0 8px rgba(245, 158, 11, 0.45); }
+        .strength-bar.good { background: var(--accent-cyan); box-shadow: 0 0 8px rgba(56, 189, 248, 0.45); }
+        .strength-bar.strong { background: var(--accent-emerald); box-shadow: 0 0 8px rgba(16, 185, 129, 0.5); }
+
+        .strength-label {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* =========================================================================
+           9. LIQUID GLASS BUTTONS & DIVIDERS
+           ========================================================================= */
         .btn {
             width: 100%;
-            background: linear-gradient(135deg, var(--accent-indigo), #4f46e5);
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.85), rgba(56, 189, 248, 0.62));
             color: #ffffff;
-            border: 1px solid rgba(129, 140, 248, 0.5);
-            padding: 12px 16px;
-            border-radius: 12px;
+            border: 1px solid rgba(147, 197, 253, 0.5);
+            padding: 13px 16px;
+            border-radius: 14px;
             font-weight: 700;
-            letter-spacing: 0.04em;
-            font-size: 0.88rem;
+            letter-spacing: 0.03em;
+            font-size: 0.9rem;
             cursor: pointer;
             margin-top: 6px;
-            box-shadow: 0 8px 22px rgba(99, 102, 241, 0.3);
-            transition: all 0.28s var(--ease-spring);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 10px 26px rgba(99, 102, 241, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+            transition: transform 0.28s var(--ease-spring), box-shadow 0.28s ease, opacity 0.2s ease;
         }
 
-        .btn:hover {
+        .btn:hover:not(:disabled) {
             transform: translateY(-2px);
-            box-shadow: 0 12px 28px rgba(99, 102, 241, 0.45);
+            box-shadow: 0 14px 32px rgba(99, 102, 241, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.44);
         }
 
-        .btn:active {
+        .btn:active:not(:disabled) {
             transform: translateY(0) scale(0.98);
         }
 
+        .btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
         .btn-emerald {
-            background: linear-gradient(135deg, var(--accent-emerald), #059669);
-            color: #05110d;
-            border-color: rgba(52, 211, 153, 0.55);
-            box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28);
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.9), rgba(5, 150, 105, 0.88));
+            color: #04130d;
+            border-color: rgba(110, 231, 183, 0.62);
+            box-shadow: 0 10px 26px rgba(16, 185, 129, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.42);
         }
 
-        .btn-emerald:hover {
-            box-shadow: 0 12px 28px rgba(16, 185, 129, 0.44);
+        .btn-emerald:hover:not(:disabled) {
+            box-shadow: 0 14px 32px rgba(16, 185, 129, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.5);
         }
 
-        .google-btn {
-            background: linear-gradient(135deg, var(--accent-crimson), #be123c);
+        .btn-google {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06));
             color: #ffffff;
-            border-color: rgba(244, 63, 94, 0.45);
-            margin-top: 10px;
-            box-shadow: 0 8px 22px rgba(239, 68, 68, 0.26);
+            border-color: rgba(255, 255, 255, 0.22);
+            margin-top: 0;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.32);
         }
 
-        .google-btn:hover {
-            box-shadow: 0 12px 28px rgba(239, 68, 68, 0.42);
+        .btn-google:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1));
+            border-color: rgba(255, 255, 255, 0.36);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.42);
         }
 
-        #error-msg {
-            color: var(--accent-crimson-bright);
+        .btn-ghost {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            padding: 9px 12px;
+            font-size: 0.78rem;
+            border-radius: 11px;
+            margin-top: 0;
+            box-shadow: none;
+        }
+
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.16);
+            box-shadow: none;
+        }
+
+        .btn-sm {
+            padding: 9px 12px;
+            font-size: 0.78rem;
+            border-radius: 11px;
+            margin-top: 0;
+        }
+
+        .divider-or {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 16px 0;
+            color: var(--text-dim);
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .divider-or::before,
+        .divider-or::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+        }
+
+        .btn-spinner {
+            width: 15px;
+            height: 15px;
+            border: 2px solid currentColor;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spinLoader 0.75s linear infinite;
+            display: inline-block;
+        }
+
+        .status-feedback {
             font-size: 0.82rem;
             text-align: center;
             margin-top: 14px;
             font-weight: 600;
-            min-height: 18px;
+            min-height: 20px;
+            line-height: 1.45;
+            border-radius: 12px;
+            transition: all 0.25s ease;
         }
 
-        /* Mobile Device Adaptation */
-        @media (max-width: 640px), (pointer: coarse) {
+        .status-feedback.error {
+            color: #fda4af;
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.36);
+            padding: 10px 12px;
+        }
+
+        .status-feedback.success {
+            color: var(--accent-emerald-bright);
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.38);
+            padding: 10px 12px;
+        }
+
+        .isolation-note {
+            margin-top: 18px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: rgba(5, 9, 20, 0.54);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            line-height: 1.45;
+        }
+
+        .isolation-note strong {
+            color: var(--accent-emerald-bright);
+        }
+
+        /* =========================================================================
+           10. FEATURES & QUICK LINK GUIDE CARDS (DOCK PANELS)
+           ========================================================================= */
+        .panel-section-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--accent-indigo-bright);
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .glass-mini-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(10, 16, 34, 0.62));
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 18px;
+            padding: 15px 14px;
+            box-shadow: var(--shadow-card);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.28s var(--ease-spring), border-color 0.25s ease;
+        }
+
+        .glass-mini-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 44px;
+            height: 4px;
+            border-bottom-left-radius: 6px;
+            border-bottom-right-radius: 6px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald-bright));
+            opacity: 0.75;
+        }
+
+        .glass-mini-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(147, 197, 253, 0.42);
+        }
+
+        .mini-icon {
+            font-size: 1.25rem;
+            margin-bottom: 7px;
+            display: block;
+        }
+
+        .mini-title {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .mini-desc {
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            line-height: 1.42;
+        }
+
+        .guide-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .guide-step {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            padding: 13px 14px;
+            border-radius: 16px;
+            background: rgba(5, 9, 20, 0.56);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .step-num {
+            width: 26px;
+            height: 26px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.45), rgba(56, 189, 248, 0.35));
+            border: 1px solid rgba(147, 197, 253, 0.45);
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .step-body h4 {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 3px;
+        }
+
+        .step-body p {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            line-height: 1.45;
+        }
+
+        /* =========================================================================
+           11. FLOATING LIQUID GLASS NOTCH DOCK (BOTTOM NAVIGATION)
+           ========================================================================= */
+        .notch-dock-wrapper {
+            position: fixed;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 40;
+            width: min(520px, calc(100vw - 24px));
+        }
+
+        .notch-dock {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            padding: 14px 10px 10px;
+            border-radius: 26px;
+            background: linear-gradient(
+                160deg,
+                rgba(255, 255, 255, 0.13) 0%,
+                rgba(14, 22, 42, 0.72) 50%,
+                rgba(7, 12, 26, 0.86) 100%
+            );
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(30px) saturate(200%);
+            -webkit-backdrop-filter: blur(30px) saturate(200%);
+            box-shadow: var(--shadow-dock);
+        }
+
+        /* Top-Center Sculpted Notch on the Floating Dock */
+        .notch-dock::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 84px;
+            height: 6px;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+            background: linear-gradient(90deg, var(--accent-indigo-bright), var(--accent-emerald-bright));
+            box-shadow: 0 2px 12px rgba(56, 189, 248, 0.5);
+            opacity: 0.88;
+        }
+
+        .dock-item {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 18px;
+            padding: 9px 6px;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-family: inherit;
+            transition: transform 0.28s var(--ease-spring), background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+            position: relative;
+        }
+
+        .dock-item:hover {
+            color: #ffffff;
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .dock-item.active {
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.36), rgba(16, 185, 129, 0.22));
+            border-color: rgba(147, 197, 253, 0.48);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transform: translateY(-2px);
+        }
+
+        .dock-item.active::after {
+            content: '';
+            position: absolute;
+            bottom: 3px;
+            width: 18px;
+            height: 3px;
+            border-radius: 999px;
+            background: var(--accent-emerald-bright);
+            box-shadow: 0 0 8px var(--accent-emerald-bright);
+        }
+
+        .dock-icon {
+            font-size: 1.05rem;
+            line-height: 1;
+        }
+
+        .dock-label {
+            font-size: 0.67rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        /* =========================================================================
+           12. LIQUID GLASS TOAST NOTIFICATIONS
+           ========================================================================= */
+        .toast-stack {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 120;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 340px;
+        }
+
+        .toast-pill {
+            background: rgba(13, 21, 42, 0.84);
+            backdrop-filter: blur(22px) saturate(185%);
+            -webkit-backdrop-filter: blur(22px) saturate(185%);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-left: 4px solid var(--accent-emerald-bright);
+            color: var(--text-primary);
+            padding: 12px 15px;
+            border-radius: 14px;
+            font-size: 0.8rem;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            animation: toastIn 0.3s var(--ease-smooth) both;
+        }
+
+        .toast-pill.toast-error {
+            border-left-color: var(--accent-crimson-bright);
+        }
+
+        /* =========================================================================
+           13. RESPONSIVE & MOBILE ADAPTATION
+           ========================================================================= */
+        @media (max-width: 600px) {
             body {
-                padding: 14px 12px;
-                align-items: center;
-                -webkit-tap-highlight-color: transparent;
+                padding: 18px 12px 110px;
             }
             .portal-card {
-                padding: 24px 18px;
-                border-radius: 18px;
-                max-width: 100%;
+                padding: 44px 20px 24px;
+                border-radius: 26px;
             }
-            h2 {
-                font-size: 1.45rem;
+            .feature-grid {
+                grid-template-columns: 1fr;
             }
-            .tab, input, .btn {
-                min-height: 44px;
-                font-size: 0.92rem;
+            .session-banner-actions {
+                grid-template-columns: 1fr;
+            }
+            .tab,
+            input[type="email"],
+            input[type="password"],
+            input[type="text"],
+            .btn {
+                min-height: 46px;
             }
         }
 
-        body.is-mobile-device .portal-card {
-            border-color: rgba(99, 102, 241, 0.42);
+        @media (prefers-reduced-motion: reduce) {
+            .liquid-orb,
+            .portal-card::before,
+            .notch-pulse-dot::after {
+                animation: none !important;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="portal-card" id="portal-card">
-        <div class="eyebrow">Obsidian-Titanium Gateway</div>
-        <h2>NEXON PORTAL</h2>
-        <div class="subtitle">Multi-User WhatsApp Automation Hub</div>
+    <!-- Ambient Liquid Glass Background Layers -->
+    <div class="ambient-backdrop"></div>
+    <canvas id="aurora-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-grid"></div>
+    <div class="liquid-orb orb-alpha"></div>
+    <div class="liquid-orb orb-beta"></div>
+    <div class="liquid-orb orb-gamma"></div>
 
-        <div class="tabs">
-            <div class="tab active" id="tab-signup" onclick="switchTab('signup')">Sign Up</div>
-            <div class="tab" id="tab-login" onclick="switchTab('login')">Sign In</div>
+    <!-- Floating Toast Stack -->
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+    <!-- Main Liquid Glass Portal -->
+    <main class="gateway-stage">
+        <section class="portal-card liquid-glass" id="portal-card">
+            <!-- Top Dynamic Status Notch -->
+            <div class="top-notch-island" id="top-notch-island">
+                <span class="notch-pulse-wrap">
+                    <span class="notch-pulse-dot" id="notch-dot"></span>
+                </span>
+                <span id="notch-status-text">Nexon Cloud &bull; Isolated DB</span>
+            </div>
+
+            <div class="portal-content">
+                <header class="brand-header">
+                    <div class="eyebrow-badge">⚡ Liquid Glass Gateway v4.2</div>
+                    <h1 class="portal-title">NEXON PORTAL</h1>
+                    <p class="portal-subtitle">Multi-User WhatsApp Automation &amp; Real-Time Cloud Sync</p>
+                </header>
+
+                <!-- Verified Active Session Banner (prevents accidental cross-account mixups) -->
+                <div class="session-banner" id="session-banner">
+                    <div class="session-banner-top">
+                        <div class="session-user-meta">
+                            <span>Signed-In Session Detected</span>
+                            <strong id="session-email-label">user@example.com</strong>
+                        </div>
+                    </div>
+                    <div class="session-banner-actions">
+                        <button type="button" class="btn btn-emerald btn-sm" id="continue-session-btn" onclick="continueActiveSession()">
+                            Open My Dashboard &rarr;
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="switchAccountFresh()">
+                            Switch Account
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ===============================================================
+                     VIEW 1: AUTHENTICATION (SIGN UP & SIGN IN)
+                     =============================================================== -->
+                <div id="view-auth" class="view-panel active">
+                    <div class="tabs" role="tablist" aria-label="Authentication Mode">
+                        <div class="tab active" id="tab-signup" role="tab" aria-selected="true" onclick="switchTab('signup')">Sign Up</div>
+                        <div class="tab" id="tab-login" role="tab" aria-selected="false" onclick="switchTab('login')">Sign In</div>
+                    </div>
+
+                    <!-- SIGN UP FORM -->
+                    <form id="signup-section" class="form-section active" onsubmit="event.preventDefault(); signupUser();">
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label for="signup-email">New Email Address</label>
+                            </div>
+                            <div class="input-shell">
+                                <span class="input-icon">✉️</span>
+                                <input type="email" id="signup-email" autocomplete="email" placeholder="you@example.com" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label for="signup-password">Create Password</label>
+                            </div>
+                            <div class="input-shell">
+                                <span class="input-icon">🔒</span>
+                                <input type="password" id="signup-password" autocomplete="new-password" placeholder="Min. 6 characters..." oninput="updatePasswordStrength(this.value)" required>
+                                <button type="button" class="eye-btn" aria-label="Toggle password visibility" onclick="togglePasswordField('signup-password', this)">👁️</button>
+                            </div>
+                            <div class="strength-wrap">
+                                <div class="strength-bars">
+                                    <div class="strength-bar" id="str-bar-1"></div>
+                                    <div class="strength-bar" id="str-bar-2"></div>
+                                    <div class="strength-bar" id="str-bar-3"></div>
+                                    <div class="strength-bar" id="str-bar-4"></div>
+                                </div>
+                                <div class="strength-label">
+                                    <span id="strength-text">Password Strength: Empty</span>
+                                    <span>6+ chars recommended</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-emerald" id="signup-submit-btn">
+                            <span>Create Isolated Account</span>
+                        </button>
+
+                        <div class="divider-or">or continue with</div>
+
+                        <button type="button" class="btn btn-google" id="google-signup-btn" onclick="loginGoogle('google-signup-btn')">
+                            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                                <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+                                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                                <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+                            </svg>
+                            <span>Sign Up with Google</span>
+                        </button>
+                    </form>
+
+                    <!-- SIGN IN FORM -->
+                    <form id="login-section" class="form-section" onsubmit="event.preventDefault(); loginEmail();">
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label for="login-email">Email Address</label>
+                            </div>
+                            <div class="input-shell">
+                                <span class="input-icon">✉️</span>
+                                <input type="email" id="login-email" autocomplete="email" placeholder="you@example.com" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label for="login-password">Password</label>
+                                <button type="button" class="forgot-link" onclick="sendResetPassword()">Forgot password?</button>
+                            </div>
+                            <div class="input-shell">
+                                <span class="input-icon">🔑</span>
+                                <input type="password" id="login-password" autocomplete="current-password" placeholder="Enter your password..." required>
+                                <button type="button" class="eye-btn" aria-label="Toggle password visibility" onclick="togglePasswordField('login-password', this)">👁️</button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn" id="login-submit-btn">
+                            <span>Sign In to Hub</span>
+                        </button>
+
+                        <div class="divider-or">or continue with</div>
+
+                        <button type="button" class="btn btn-google" id="google-login-btn" onclick="loginGoogle('google-login-btn')">
+                            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                                <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+                                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                                <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+                            </svg>
+                            <span>Sign In with Google</span>
+                        </button>
+                    </form>
+
+                    <div id="error-msg" class="status-feedback" role="alert"></div>
+
+                    <div class="isolation-note">
+                        <span>🛡️</span>
+                        <div><strong>Private Per-User Vault:</strong> Every account gets its own isolated MongoDB contacts, WhatsApp session, schedules, and backup logs.</div>
+                    </div>
+                </div>
+
+                <!-- ===============================================================
+                     VIEW 2: PLATFORM FEATURES (OPENED VIA NOTCH DOCK)
+                     =============================================================== -->
+                <div id="view-features" class="view-panel">
+                    <div class="panel-section-title">
+                        <span>Platform Capabilities</span>
+                        <span style="color: var(--accent-emerald-bright);">6 Live Modules</span>
+                    </div>
+
+                    <div class="feature-grid">
+                        <div class="glass-mini-card">
+                            <span class="mini-icon">📂</span>
+                            <div class="mini-title">Isolated VCF Contacts</div>
+                            <div class="mini-desc">Upload .vcf files or add contacts privately—stored exclusively under your unique User ID.</div>
+                        </div>
+                        <div class="glass-mini-card">
+                            <span class="mini-icon">🛡️</span>
+                            <div class="mini-title">Live Telegram Mirror</div>
+                            <div class="mini-desc">Forward chats to Telegram with smart Status &amp; Media bandwidth-saving switches.</div>
+                        </div>
+                        <div class="glass-mini-card">
+                            <span class="mini-icon">⏰</span>
+                            <div class="mini-title">Precision IST Scheduler</div>
+                            <div class="mini-desc">Schedule wishes, bulk media, and multi-slot messages with millisecond IST dispatch.</div>
+                        </div>
+                        <div class="glass-mini-card">
+                            <span class="mini-icon">🤖</span>
+                            <div class="mini-title">Batch &amp; Fallback AI</div>
+                            <div class="mini-desc">Custom group replies plus 15-minute cooldown auto-replies for unknown numbers.</div>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-emerald" onclick="openDockView('signup')">
+                        Get Started — Create Account &rarr;
+                    </button>
+                </div>
+
+                <!-- ===============================================================
+                     VIEW 3: QUICK CONNECT GUIDE FOR NEW USERS & FRIENDS
+                     =============================================================== -->
+                <div id="view-guide" class="view-panel">
+                    <div class="panel-section-title">
+                        <span>WhatsApp Linking Guide</span>
+                        <span style="color: var(--accent-cyan);">QR &amp; Pair Code</span>
+                    </div>
+
+                    <div class="guide-steps">
+                        <div class="guide-step">
+                            <div class="step-num">1</div>
+                            <div class="step-body">
+                                <h4>Create Your Own Account</h4>
+                                <p>Sign up with your own Email or Google account so your WhatsApp session and VCF contacts stay 100% separate.</p>
+                            </div>
+                        </div>
+                        <div class="guide-step">
+                            <div class="step-num">2</div>
+                            <div class="step-body">
+                                <h4>Connect via QR or 8-Digit Pair Code</h4>
+                                <p>In Dashboard, tap <strong>WhatsApp QR Code</strong> (updates live without page reloads) or <strong>Login with Pair Code</strong> with your country code.</p>
+                            </div>
+                        </div>
+                        <div class="guide-step">
+                            <div class="step-num">3</div>
+                            <div class="step-body">
+                                <h4>Keep Phone Unlocked for 10 Seconds</h4>
+                                <p>After scanning or entering the 8-digit code in <em>WhatsApp &rarr; Linked Devices</em>, keep WhatsApp open until the dashboard badge turns green.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn" onclick="openDockView('login')">
+                        Proceed to Sign In &rarr;
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- =========================================================================
+         FLOATING LIQUID GLASS NOTCH DOCK
+         ========================================================================= -->
+    <nav class="notch-dock-wrapper" aria-label="Gateway Notch Dock">
+        <div class="notch-dock" id="gateway-notch-dock">
+            <button type="button" class="dock-item active" id="dock-signup" onclick="openDockView('signup')">
+                <span class="dock-icon">✨</span>
+                <span class="dock-label">Sign Up</span>
+            </button>
+            <button type="button" class="dock-item" id="dock-login" onclick="openDockView('login')">
+                <span class="dock-icon">🔐</span>
+                <span class="dock-label">Sign In</span>
+            </button>
+            <button type="button" class="dock-item" id="dock-features" onclick="openDockView('features')">
+                <span class="dock-icon">💎</span>
+                <span class="dock-label">Modules</span>
+            </button>
+            <button type="button" class="dock-item" id="dock-guide" onclick="openDockView('guide')">
+                <span class="dock-icon">📱</span>
+                <span class="dock-label">Link Guide</span>
+            </button>
         </div>
+    </nav>
 
-        <!-- SIGNUP SECTION (DEFAULT FOR NEW USERS) -->
-        <div id="signup-section" class="form-section active">
-            <div class="form-group">
-                <label>New Email Address</label>
-                <input type="email" id="signup-email" placeholder="Enter new email...">
-            </div>
-            <div class="form-group">
-                <label>Create Password</label>
-                <input type="password" id="signup-password" placeholder="Create password...">
-            </div>
-            <button type="button" class="btn btn-emerald" onclick="signupUser()">Create Account & Setup</button>
-            <button type="button" class="btn google-btn" onclick="loginGoogle()">Sign Up with Google</button>
-        </div>
-
-        <!-- LOGIN SECTION -->
-        <div id="login-section" class="form-section">
-            <div class="form-group">
-                <label>Email Address</label>
-                <input type="email" id="login-email" placeholder="Enter email...">
-            </div>
-            <div class="form-group">
-                <label>Password</label>
-                <input type="password" id="login-password" placeholder="Enter password...">
-            </div>
-            <button type="button" class="btn" onclick="loginEmail()">Sign In</button>
-            <button type="button" class="btn google-btn" onclick="loginGoogle()">Sign In with Google</button>
-        </div>
-
-        <div id="error-msg"></div>
-    </div>
-
+    <!-- =========================================================================
+         FIREBASE AUTHENTICATION + LIQUID GLASS INTERACTION ENGINE
+         ========================================================================= -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signInWithRedirect,
+            getRedirectResult,
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            sendPasswordResetEmail,
+            onAuthStateChanged,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyBcu6F3WznyrGT-gwv0g00FbziINprN4gg",
@@ -345,49 +1342,223 @@
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
 
-        function detectMobileDevice() {
-            const uaMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-            const smallScreen = window.innerWidth <= 768;
-            if (uaMobile || smallScreen) {
-                document.body.classList.add('is-mobile-device');
-            } else {
-                document.body.classList.remove('is-mobile-device');
-            }
-        }
-        detectMobileDevice();
-        window.addEventListener('resize', detectMobileDevice);
+        let verifiedActiveUser = null;
 
-        // Auto-redirect to dashboard if already logged in
-        const savedUid = localStorage.getItem('nexonUserId');
-        if (savedUid) {
-            window.location.replace(`/dashboard.html?userId=${encodeURIComponent(savedUid)}`);
+        // ---------------------------------------------------------------------
+        // 1. SANITIZE STALE / INVALID LOCAL STORAGE IDS
+        // ---------------------------------------------------------------------
+        const rawSavedUid = localStorage.getItem('nexonUserId');
+        if (rawSavedUid === 'default_user' || rawSavedUid === 'undefined' || rawSavedUid === 'null' || rawSavedUid === '') {
+            localStorage.removeItem('nexonUserId');
         }
 
-        window.switchTab = (tab) => {
-            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
-            if (tab === 'login') {
-                document.getElementById('tab-login').classList.add('active');
-                document.getElementById('login-section').classList.add('active');
-            } else {
-                document.getElementById('tab-signup').classList.add('active');
-                document.getElementById('signup-section').classList.add('active');
+        // ---------------------------------------------------------------------
+        // 2. LIQUID GLASS POINTER SHEEN & AMBIENT CAUSTIC CANVAS
+        // ---------------------------------------------------------------------
+        const portalCard = document.getElementById('portal-card');
+        if (portalCard) {
+            portalCard.addEventListener('pointermove', (e) => {
+                const rect = portalCard.getBoundingClientRect();
+                portalCard.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                portalCard.style.setProperty('--my', `${e.clientY - rect.top}px`);
+            });
+        }
+
+        (function initAuroraCanvas() {
+            const canvas = document.getElementById('aurora-canvas');
+            if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            let w = 0;
+            let h = 0;
+            const blobs = [
+                { x: 0.2, y: 0.25, r: 220, dx: 0.00025, dy: 0.00018, color: 'rgba(99, 102, 241, 0.24)' },
+                { x: 0.8, y: 0.35, r: 240, dx: -0.00022, dy: 0.0002, color: 'rgba(16, 185, 129, 0.18)' },
+                { x: 0.5, y: 0.78, r: 260, dx: 0.00018, dy: -0.00024, color: 'rgba(56, 189, 248, 0.18)' }
+            ];
+
+            function resize() {
+                w = canvas.width = window.innerWidth;
+                h = canvas.height = window.innerHeight;
             }
+            resize();
+            window.addEventListener('resize', resize);
+
+            let t = 0;
+            function draw() {
+                t += 1;
+                ctx.clearRect(0, 0, w, h);
+                for (const b of blobs) {
+                    const cx = (b.x + Math.sin(t * b.dx * 10) * 0.12) * w;
+                    const cy = (b.y + Math.cos(t * b.dy * 10) * 0.12) * h;
+                    const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, b.r);
+                    grad.addColorStop(0, b.color);
+                    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, b.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                requestAnimationFrame(draw);
+            }
+            requestAnimationFrame(draw);
+        })();
+
+        // ---------------------------------------------------------------------
+        // 3. UI HELPERS (TOASTS, FEEDBACK, BUTTON LOADERS, PASSWORD TOOLS)
+        // ---------------------------------------------------------------------
+        function showToast(msg, isError = false) {
+            const stack = document.getElementById('toast-stack');
+            if (!stack) return;
+            const el = document.createElement('div');
+            el.className = `toast-pill${isError ? ' toast-error' : ''}`;
+            el.textContent = msg;
+            stack.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-10px)';
+                el.style.transition = 'all 0.25s ease';
+                setTimeout(() => el.remove(), 260);
+            }, 3400);
+        }
+
+        function setFeedback(message, type = '') {
+            const el = document.getElementById('error-msg');
+            if (!el) return;
+            el.className = 'status-feedback' + (type ? ` ${type}` : '');
+            el.textContent = message || '';
+        }
+
+        function setButtonBusy(btnId, busy, busyLabel, defaultHtml) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            if (busy) {
+                btn.dataset.originalHtml = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = `<span class="btn-spinner"></span><span>${busyLabel}</span>`;
+            } else {
+                btn.disabled = false;
+                btn.innerHTML = defaultHtml || btn.dataset.originalHtml || btn.innerHTML;
+            }
+        }
+
+        function formatFirebaseError(err) {
+            const code = err?.code || '';
+            switch (code) {
+                case 'auth/email-already-in-use':
+                    return 'This email already has an account. Switch to Sign In instead.';
+                case 'auth/invalid-email':
+                    return 'Please enter a valid email address.';
+                case 'auth/weak-password':
+                    return 'Password is too weak. Use at least 6 characters.';
+                case 'auth/invalid-credential':
+                case 'auth/wrong-password':
+                case 'auth/user-not-found':
+                    return 'Incorrect email or password. New here? Switch to Sign Up to create an account.';
+                case 'auth/too-many-requests':
+                    return 'Too many attempts. Please wait a minute and try again.';
+                case 'auth/popup-closed-by-user':
+                    return 'Google sign-in window was closed before completing.';
+                case 'auth/network-request-failed':
+                    return 'Network error. Please check your internet connection.';
+                default:
+                    return err?.message || 'Authentication failed. Please try again.';
+            }
+        }
+
+        window.togglePasswordField = (inputId, btnEl) => {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            if (btnEl) btnEl.textContent = isHidden ? '🙈' : '👁️';
         };
 
-        window.loginDevMode = () => {
-            const username = document.getElementById('dev-user-id')?.value?.trim();
-            if (!username) {
-                document.getElementById('error-msg').textContent = '⚠️ Please enter a test username!';
+        window.updatePasswordStrength = (val) => {
+            const bars = [
+                document.getElementById('str-bar-1'),
+                document.getElementById('str-bar-2'),
+                document.getElementById('str-bar-3'),
+                document.getElementById('str-bar-4')
+            ];
+            const label = document.getElementById('strength-text');
+            bars.forEach(b => { if (b) b.className = 'strength-bar'; });
+
+            if (!val) {
+                if (label) label.textContent = 'Password Strength: Empty';
                 return;
             }
-            const cleanUid = 'user_' + username.replace(/[^a-zA-Z0-9_]/g, '_');
-            localStorage.setItem('nexonUserId', cleanUid);
-            window.location.href = `/dashboard.html?userId=${encodeURIComponent(cleanUid)}`;
+
+            let score = 0;
+            if (val.length >= 6) score++;
+            if (val.length >= 10) score++;
+            if (/[A-Z]/.test(val) && /[a-z]/.test(val)) score++;
+            if (/[0-9]/.test(val) || /[^A-Za-z0-9]/.test(val)) score++;
+
+            const level = score <= 1 ? 'weak' : score === 2 ? 'fair' : score === 3 ? 'good' : 'strong';
+            const titles = { weak: 'Weak', fair: 'Fair', good: 'Good', strong: 'Strong' };
+
+            for (let i = 0; i < Math.max(1, score); i++) {
+                if (bars[i]) bars[i].classList.add(level);
+            }
+            if (label) label.textContent = `Password Strength: ${titles[level]}`;
         };
 
+        // ---------------------------------------------------------------------
+        // 4. NOTCH DOCK & TAB NAVIGATION
+        // ---------------------------------------------------------------------
+        window.switchTab = (tab) => {
+            setFeedback('');
+            document.querySelectorAll('.tab').forEach(t => {
+                t.classList.remove('active');
+                t.setAttribute('aria-selected', 'false');
+            });
+            document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
+
+            if (tab === 'login') {
+                document.getElementById('tab-login').classList.add('active');
+                document.getElementById('tab-login').setAttribute('aria-selected', 'true');
+                document.getElementById('login-section').classList.add('active');
+                setActiveDockButton('dock-login');
+                document.getElementById('notch-status-text').textContent = 'Sign In • Isolated Vault';
+            } else {
+                document.getElementById('tab-signup').classList.add('active');
+                document.getElementById('tab-signup').setAttribute('aria-selected', 'true');
+                document.getElementById('signup-section').classList.add('active');
+                setActiveDockButton('dock-signup');
+                document.getElementById('notch-status-text').textContent = 'New Account • Isolated Vault';
+            }
+        };
+
+        function setActiveDockButton(activeId) {
+            document.querySelectorAll('.dock-item').forEach(item => item.classList.remove('active'));
+            const el = document.getElementById(activeId);
+            if (el) el.classList.add('active');
+        }
+
+        window.openDockView = (viewName) => {
+            document.querySelectorAll('.view-panel').forEach(v => v.classList.remove('active'));
+
+            if (viewName === 'signup' || viewName === 'login') {
+                document.getElementById('view-auth').classList.add('active');
+                window.switchTab(viewName);
+            } else if (viewName === 'features') {
+                document.getElementById('view-features').classList.add('active');
+                setActiveDockButton('dock-features');
+                document.getElementById('notch-status-text').textContent = 'Nexon Modules • Overview';
+            } else if (viewName === 'guide') {
+                document.getElementById('view-guide').classList.add('active');
+                setActiveDockButton('dock-guide');
+                document.getElementById('notch-status-text').textContent = 'WhatsApp Linking • Guide';
+            }
+        };
+
+        // ---------------------------------------------------------------------
+        // 5. PROFILE SYNC & REDIRECT HELPER
+        // ---------------------------------------------------------------------
         async function syncUserProfile(userId, email) {
-            if (!email) return;
+            if (!userId || !email) return;
             try {
                 await fetch('/api/user-profile', {
                     method: 'POST',
@@ -399,81 +1570,159 @@
             }
         }
 
-        window.loginEmail = async () => {
-            const email = document.getElementById('login-email').value.trim();
-            const password = document.getElementById('login-password').value;
-            const errorEl = document.getElementById('error-msg');
-            errorEl.textContent = '';
-
-            if (!email || !password) {
-                errorEl.textContent = '⚠️ Please enter both email and password.';
-                return;
+        async function completeAuthRedirect(user, fallbackEmail = '') {
+            if (!user || !user.uid) return;
+            const uid = user.uid;
+            const email = user.email || fallbackEmail || '';
+            localStorage.setItem('nexonUserId', uid);
+            if (email) {
+                await syncUserProfile(uid, email);
             }
+            window.location.replace(`/dashboard.html?userId=${encodeURIComponent(uid)}`);
+        }
 
-            try {
-                const res = await signInWithEmailAndPassword(auth, email, password);
-                const uid = res.user.uid;
-                const userEmail = res.user.email || email;
-                localStorage.setItem('nexonUserId', uid);
-                await syncUserProfile(uid, userEmail);
-                window.location.href = `/dashboard.html?userId=${encodeURIComponent(uid)}`;
-            } catch (err) {
-                // If the email doesn't exist yet, switch to Sign Up and register immediately
-                if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-                    window.switchTab('signup');
-                    document.getElementById('signup-email').value = email;
-                    document.getElementById('signup-password').value = password;
-                    try {
-                        const created = await createUserWithEmailAndPassword(auth, email, password);
-                        const uid = created.user.uid;
-                        const userEmail = created.user.email || email;
-                        localStorage.setItem('nexonUserId', uid);
-                        await syncUserProfile(uid, userEmail);
-                        window.location.href = `/dashboard.html?userId=${encodeURIComponent(uid)}`;
-                        return;
-                    } catch (signupErr) {
-                        errorEl.textContent = '❌ ' + signupErr.message;
-                        return;
-                    }
+        // ---------------------------------------------------------------------
+        // 6. HANDLE MOBILE GOOGLE REDIRECT RESULT & ACTIVE SESSION BANNER
+        // ---------------------------------------------------------------------
+        getRedirectResult(auth)
+            .then(async (result) => {
+                if (result && result.user) {
+                    showToast('✅ Google sign-in verified! Opening dashboard...');
+                    await completeAuthRedirect(result.user);
                 }
-                errorEl.textContent = '❌ ' + err.message;
+            })
+            .catch((err) => {
+                if (err && err.code) {
+                    setFeedback('❌ ' + formatFirebaseError(err), 'error');
+                }
+            });
+
+        onAuthStateChanged(auth, (user) => {
+            const banner = document.getElementById('session-banner');
+            const emailLabel = document.getElementById('session-email-label');
+            if (user && user.uid) {
+                verifiedActiveUser = user;
+                if (emailLabel) emailLabel.textContent = user.email || user.uid;
+                if (banner) banner.classList.add('visible');
+
+                // If localStorage already matches this exact verified Firebase user, allow instant 1-click resume or auto-open
+                const storedUid = localStorage.getItem('nexonUserId');
+                if (storedUid && storedUid === user.uid) {
+                    document.getElementById('notch-status-text').textContent = 'Session Ready • Verified';
+                }
+            } else {
+                verifiedActiveUser = null;
+                if (banner) banner.classList.remove('visible');
+                // Ensure stale localStorage does not leak into another user's login
+                localStorage.removeItem('nexonUserId');
             }
+        });
+
+        window.continueActiveSession = async () => {
+            if (!verifiedActiveUser) return;
+            setButtonBusy('continue-session-btn', true, 'Opening...');
+            await completeAuthRedirect(verifiedActiveUser);
         };
 
+        window.switchAccountFresh = async () => {
+            try {
+                await signOut(auth);
+            } catch (e) {}
+            localStorage.removeItem('nexonUserId');
+            verifiedActiveUser = null;
+            document.getElementById('session-banner')?.classList.remove('visible');
+            showToast('🔄 Signed out. You can now sign in with another account.');
+        };
+
+        // ---------------------------------------------------------------------
+        // 7. SIGN UP, SIGN IN, GOOGLE AUTH & PASSWORD RESET HANDLERS
+        // ---------------------------------------------------------------------
         window.signupUser = async () => {
             const email = document.getElementById('signup-email').value.trim();
             const password = document.getElementById('signup-password').value;
-            const errorEl = document.getElementById('error-msg');
-            errorEl.textContent = '';
+            setFeedback('');
+
+            if (!email || !password) {
+                setFeedback('⚠️ Please enter both email and password.', 'error');
+                return;
+            }
+            if (password.length < 6) {
+                setFeedback('⚠️ Password must be at least 6 characters long.', 'error');
+                return;
+            }
+
+            setButtonBusy('signup-submit-btn', true, 'Creating Account...');
             try {
                 const res = await createUserWithEmailAndPassword(auth, email, password);
-                const uid = res.user.uid;
-                const userEmail = res.user.email || email;
-                localStorage.setItem('nexonUserId', uid);
-                await syncUserProfile(uid, userEmail);
-                window.location.href = `/dashboard.html?userId=${encodeURIComponent(uid)}`;
+                setFeedback('✅ Account created! Initializing your isolated workspace...', 'success');
+                await completeAuthRedirect(res.user, email);
             } catch (err) {
-                errorEl.textContent = '❌ ' + err.message;
+                setFeedback('❌ ' + formatFirebaseError(err), 'error');
+                setButtonBusy('signup-submit-btn', false);
             }
         };
 
-        window.loginGoogle = async () => {
-            const errorEl = document.getElementById('error-msg');
-            errorEl.textContent = '';
+        window.loginEmail = async () => {
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            setFeedback('');
+
+            if (!email || !password) {
+                setFeedback('⚠️ Please enter both email and password.', 'error');
+                return;
+            }
+
+            setButtonBusy('login-submit-btn', true, 'Signing In...');
+            try {
+                const res = await signInWithEmailAndPassword(auth, email, password);
+                setFeedback('✅ Verified! Loading your dashboard...', 'success');
+                await completeAuthRedirect(res.user, email);
+            } catch (err) {
+                setFeedback('❌ ' + formatFirebaseError(err), 'error');
+                setButtonBusy('login-submit-btn', false);
+            }
+        };
+
+        window.sendResetPassword = async () => {
+            const email = document.getElementById('login-email').value.trim();
+            setFeedback('');
+            if (!email) {
+                setFeedback('⚠️ Enter your email address above first, then click Forgot password.', 'error');
+                return;
+            }
+            try {
+                await sendPasswordResetEmail(auth, email);
+                setFeedback(`✅ Password reset link sent to ${email}. Check your inbox/spam folder.`, 'success');
+                showToast('📧 Reset link sent!');
+            } catch (err) {
+                setFeedback('❌ ' + formatFirebaseError(err), 'error');
+            }
+        };
+
+        window.loginGoogle = async (btnId = 'google-login-btn') => {
+            setFeedback('');
             const provider = new GoogleAuthProvider();
+            // Always prompt account chooser so friends/other users can pick their own Google account cleanly
+            provider.setCustomParameters({ prompt: 'select_account' });
+
+            setButtonBusy(btnId, true, 'Connecting Google...');
             try {
                 const res = await signInWithPopup(auth, provider);
-                const uid = res.user.uid;
-                const email = res.user.email;
-                localStorage.setItem('nexonUserId', uid);
-
-                if (email) {
-                    await syncUserProfile(uid, email);
-                }
-
-                window.location.href = `/dashboard.html?userId=${encodeURIComponent(uid)}`;
+                setFeedback('✅ Google account verified! Opening dashboard...', 'success');
+                await completeAuthRedirect(res.user);
             } catch (err) {
-                errorEl.textContent = '❌ ' + err.message;
+                if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+                    showToast('🔄 Redirecting to Google Sign-In...');
+                    try {
+                        await signInWithRedirect(auth, provider);
+                        return;
+                    } catch (redirectErr) {
+                        setFeedback('❌ ' + formatFirebaseError(redirectErr), 'error');
+                    }
+                } else {
+                    setFeedback('❌ ' + formatFirebaseError(err), 'error');
+                }
+                setButtonBusy(btnId, false);
             }
         };
     </script>
