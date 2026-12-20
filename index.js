@@ -5,7 +5,8 @@ const {
     Browsers,
     initAuthCreds,
     BufferJSON,
-    fetchLatestBaileysVersion
+    fetchLatestBaileysVersion,
+    proto
 } = require('@whiskeysockets/baileys');
 const { MongoClient } = require('mongodb');
 const qrcode = require('qrcode-terminal');
@@ -35,6 +36,7 @@ const upload = multer({ storage: storage });
 
 // Multi-User Session Map & Directories
 const activeUserSessions = new Map();
+let isShuttingDown = false;
 const SESSIONS_DIR = path.join(__dirname, 'sessions');
 if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR);
 
@@ -175,6 +177,95 @@ function parseIstDateTimeToMs(dateStr, timeStr, periodStr) {
     return Date.UTC(year, month, day, hour - 5, minute - 30, second, 0);
 }
 
+// --- CONTACT NAME QUALITY & DEDUPLICATION HELPERS ---
+function isMaskedOrNumericName(name) {
+    if (!name || typeof name !== 'string') return true;
+    const trimmed = name.trim();
+    if (!trimmed) return true;
+    const lower = trimmed.toLowerCase();
+    if (lower === 'unknown contact' || /^contact\s+\d+$/i.test(trimmed)) return true;
+    // Detect purely numeric or masked phone strings like "+91·······06", "+91******06", "+91 82005 41306"
+    const stripped = trimmed.replace(/[\d\s+\-().*•·∙⋅‧●○–—_]/g, '');
+    return stripped.length === 0;
+}
+
+function upsertContactInMap(session, rawIdOrPhone, incomingName, { customName = false } = {}) {
+    const cleanIncomingName = (incomingName || '').toString().trim();
+    const formatted = formatJidAndName(rawIdOrPhone, cleanIncomingName || 'Unknown Contact');
+    if (!formatted) return false;
+
+    const canonicalId = formatted.id;
+    const targetLast10 = getLast10Digits(canonicalId);
+    if (!targetLast10) return false;
+
+    // Find all existing entries matching the same last 10 digits (merges 8200541306 vs 918200541306 duplicates)
+    let bestExisting = null;
+    let hadDuplicatesOrWrongKey = false;
+    const matchingKeys = [];
+
+    for (const [dbId, entry] of session.contactsMap.entries()) {
+        if (getLast10Digits(entry?.id || dbId) === targetLast10) {
+            matchingKeys.push(dbId);
+            if (dbId !== canonicalId) hadDuplicatesOrWrongKey = true;
+            if (!bestExisting) {
+                bestExisting = entry;
+            } else {
+                hadDuplicatesOrWrongKey = true;
+                const bestIsCustom = Boolean(bestExisting.customName);
+                const entryIsCustom = Boolean(entry.customName);
+                if (entryIsCustom && !bestIsCustom) {
+                    bestExisting = entry;
+                } else if (entryIsCustom === bestIsCustom) {
+                    if (isMaskedOrNumericName(bestExisting.name) && !isMaskedOrNumericName(entry.name)) {
+                        bestExisting = entry;
+                    }
+                }
+            }
+        }
+    }
+
+    for (const k of matchingKeys) {
+        session.contactsMap.delete(k);
+    }
+
+    // 1. Manual website edit/add: always wins and locks customName = true
+    if (customName) {
+        const finalName = cleanIncomingName || bestExisting?.name || 'Unknown Contact';
+        session.contactsMap.set(canonicalId, { id: canonicalId, name: finalName, customName: true });
+        return true;
+    }
+
+    // 2. Existing contact is locked by user on website: NEVER overwrite its name
+    if (bestExisting && bestExisting.customName) {
+        session.contactsMap.set(canonicalId, {
+            id: canonicalId,
+            name: bestExisting.name,
+            customName: true
+        });
+        return hadDuplicatesOrWrongKey;
+    }
+
+    // 3. Incoming name is masked/numeric (e.g. "+91·······06"): NEVER overwrite an existing real name
+    if (bestExisting && isMaskedOrNumericName(cleanIncomingName) && !isMaskedOrNumericName(bestExisting.name)) {
+        session.contactsMap.set(canonicalId, {
+            id: canonicalId,
+            name: bestExisting.name,
+            customName: Boolean(bestExisting.customName)
+        });
+        return hadDuplicatesOrWrongKey;
+    }
+
+    // 4. Otherwise save/update with incoming name under canonical JID
+    const finalName = cleanIncomingName || bestExisting?.name || 'Unknown Contact';
+    const nameChanged = !bestExisting || bestExisting.name !== finalName;
+    session.contactsMap.set(canonicalId, {
+        id: canonicalId,
+        name: finalName,
+        customName: false
+    });
+    return hadDuplicatesOrWrongKey || nameChanged;
+}
+
 // --- PER-USER MONGODB BOT CONFIG HELPERS ---
 async function saveUserConfigToMongo(userId, configPayload) {
     const { userConfigCollection: col } = await ensureMongo();
@@ -305,14 +396,36 @@ async function loadUserContactsFromMongo(userId) {
         // Strictly query ONLY this userId's document — never fall back to another account's contacts
         const doc = await col.findOne({ userId });
         session.contactsMap.clear();
+        let needsCleanupPersist = false;
+
         if (doc && Array.isArray(doc.contacts)) {
             for (const c of doc.contacts) {
-                if (c && c.id) {
-                    session.contactsMap.set(c.id, { id: c.id, name: c.name || 'Unknown Contact' });
+                if (!c || !c.id) continue;
+                const formatted = formatJidAndName(c.id, c.name || 'Unknown Contact');
+                if (formatted) {
+                    if (formatted.id !== c.id) needsCleanupPersist = true;
+                    upsertContactInMap(session, formatted.id, c.name || 'Unknown Contact', {
+                        customName: Boolean(c.customName)
+                    });
+                } else {
+                    session.contactsMap.set(c.id, {
+                        id: c.id,
+                        name: c.name || 'Unknown Contact',
+                        customName: Boolean(c.customName)
+                    });
                 }
             }
+            if (session.contactsMap.size !== doc.contacts.length) {
+                needsCleanupPersist = true;
+            }
         }
+
         session.loaded.contacts = true;
+
+        // Auto-save deduplicated/normalized contacts back to MongoDB once
+        if (needsCleanupPersist) {
+            saveUserContactsToMongo(userId, Array.from(session.contactsMap.values())).catch(() => {});
+        }
     } catch (err) {
         console.error(`[MONGO LOAD CONTACTS ERROR - ${userId}]:`, err.message);
     }
@@ -370,12 +483,8 @@ function mergeSyncedWhatsAppContacts(userId, rawContacts = []) {
         }
         if (!rawPhoneSource) continue;
 
-        const formatted = formatJidAndName(rawPhoneSource, savedPhonebookName);
-        if (!formatted) continue;
-
-        const existing = session.contactsMap.get(formatted.id);
-        if (!existing || existing.name !== savedPhonebookName) {
-            session.contactsMap.set(formatted.id, { id: formatted.id, name: savedPhonebookName });
+        // Respects customName locks, merges 10-digit duplicates, and blocks masked names from overwriting real names
+        if (upsertContactInMap(session, rawPhoneSource, savedPhonebookName, { customName: false })) {
             changed = true;
         }
     }
@@ -508,8 +617,8 @@ function cleanupScheduledMediaFiles(mediaPaths) {
     }
 }
 
-// --- ROBUST SERIALIZED BSON-SAFE MONGODB AUTH STATE ADAPTER ---
-// Prevents concurrent creds.update / keys.set writes from overwriting each other during QR/Pair Code handshakes
+// --- ROBUST COALESCED & CANCELLABLE BSON-SAFE MONGODB AUTH STATE ADAPTER ---
+// Prevents write backlogs, revives app-state-sync-key Protobufs, and blocks dead sockets from overwriting newer keys
 const useMongoAuthState = async (userId, { freshStart = false } = {}) => {
     const { sessionsCollection: col } = await ensureMongo();
     const query = { userId };
@@ -543,11 +652,15 @@ const useMongoAuthState = async (userId, { freshStart = false } = {}) => {
         creds = initAuthCreds();
     }
 
-    // Serialized write chain so newer keys/creds are NEVER overwritten by slower in-flight MongoDB writes
-    let writeChain = Promise.resolve();
-    const saveState = () => {
-        writeChain = writeChain.then(async () => {
-            if (!col) return;
+    let invalidated = false;
+    let writeInFlight = null;
+    let writePending = false;
+
+    const runPersistLoop = async () => {
+        if (!col || invalidated) return;
+        do {
+            writePending = false;
+            if (invalidated) return;
             try {
                 const jsonStr = JSON.stringify({ creds, keys }, BufferJSON.replacer);
                 await col.updateOne(
@@ -566,8 +679,29 @@ const useMongoAuthState = async (userId, { freshStart = false } = {}) => {
             } catch (saveErr) {
                 console.error(`[AUTH SAVE ERROR - ${userId}]:`, saveErr.message);
             }
-        });
-        return writeChain;
+        } while (writePending && !invalidated);
+    };
+
+    const saveState = () => {
+        if (invalidated) return Promise.resolve();
+        writePending = true;
+        if (!writeInFlight) {
+            writeInFlight = runPersistLoop().finally(() => {
+                writeInFlight = null;
+            });
+        }
+        return writeInFlight;
+    };
+
+    const flush = async () => {
+        if (invalidated) return;
+        await saveState();
+        if (writeInFlight) await writeInFlight;
+    };
+
+    const invalidate = () => {
+        invalidated = true;
+        writePending = false;
     };
 
     return {
@@ -577,20 +711,26 @@ const useMongoAuthState = async (userId, { freshStart = false } = {}) => {
                 get: async (type, ids) => {
                     const data = {};
                     for (const id of ids) {
-                        if (keys[type] && keys[type][id]) {
-                            data[id] = keys[type][id];
+                        let value = keys[type] ? keys[type][id] : null;
+                        if (type === 'app-state-sync-key' && value && proto?.Message?.AppStateSyncKeyData?.fromObject) {
+                            value = proto.Message.AppStateSyncKeyData.fromObject(value);
+                        }
+                        if (value) {
+                            data[id] = value;
                         }
                     }
                     return data;
                 },
                 set: async (data) => {
+                    if (invalidated) return;
                     for (const category of Object.keys(data)) {
                         keys[category] = keys[category] || {};
                         for (const id of Object.keys(data[category])) {
-                            if (data[category][id] === null) {
+                            const val = data[category][id];
+                            if (val === null || val === undefined) {
                                 delete keys[category][id];
                             } else {
-                                keys[category][id] = data[category][id];
+                                keys[category][id] = val;
                             }
                         }
                     }
@@ -598,13 +738,15 @@ const useMongoAuthState = async (userId, { freshStart = false } = {}) => {
                 }
             }
         },
-        saveCreds: saveState
+        saveCreds: saveState,
+        flush,
+        invalidate
     };
 };
 
 // 🔑 MASTER PLATFORM BOT CONFIG
-const MASTER_TG_BOT_TOKEN = '8654106704:AAHSbhQ5oy9Wb9pWdQzCC_sNzvDmOdYkzr4';
-const MASTER_TG_CHAT_ID = '8029693721';
+const MASTER_TG_BOT_TOKEN = process.env.MASTER_TG_BOT_TOKEN || '8654106704:AAHSbhQ5oy9Wb9pWdQzCC_sNzvDmOdYkzr4';
+const MASTER_TG_CHAT_ID = process.env.MASTER_TG_CHAT_ID || '8029693721';
 
 function getCleanUserId(req) {
     const rawId = req.body?.userId || req.query?.userId || req.headers?.userid;
@@ -622,6 +764,10 @@ function getUserSessionState(userId) {
             reconnectTimer: null,
             contactSyncSaveTimer: null,
             qrAttempts: 0,
+            badSessionCount: 0,
+            reconnectAttempts: 0,
+            invalidateAuth: null,
+            flushAuth: null,
             status: 'disconnected',
             latestQR: '',
             isEnabled: false,
@@ -660,17 +806,13 @@ function getUserSessionState(userId) {
 function sanitizePairingPhone(rawPhone) {
     if (!rawPhone) return '';
     let digits = rawPhone.toString().replace(/[^0-9]/g, '');
-    // Strip leading international 00 prefix if entered
     if (digits.startsWith('00')) digits = digits.slice(2);
-    // Fix accidental leading 0 after India country code (910XXXXXXXXXX -> 91XXXXXXXXXX)
     if (digits.startsWith('910') && digits.length === 13) {
         digits = '91' + digits.slice(3);
     }
-    // Fix accidental duplicate India prefix (9191XXXXXXXXXX -> 91XXXXXXXXXX)
     if (digits.startsWith('9191') && digits.length === 14) {
         digits = digits.slice(2);
     }
-    // If bare 10-digit Indian mobile number, prepend 91
     if (digits.length === 10) {
         digits = '91' + digits;
     }
@@ -929,6 +1071,7 @@ async function processDueSchedulesForUser(userId, specificScheduleId = null) {
 }
 
 setInterval(async () => {
+    if (isShuttingDown) return;
     for (const userId of activeUserSessions.keys()) {
         try {
             armUpcomingSpecialTimersForUser(userId);
@@ -1127,6 +1270,13 @@ function closeExistingSocket(session) {
         clearTimeout(session.reconnectTimer);
         session.reconnectTimer = null;
     }
+    // Immediately block any pending MongoDB writes from the outgoing socket
+    if (typeof session.invalidateAuth === 'function') {
+        session.invalidateAuth();
+        session.invalidateAuth = null;
+    }
+    session.flushAuth = null;
+
     if (!session.sock) return;
     try {
         session.sock.ev.removeAllListeners();
@@ -1138,6 +1288,7 @@ function closeExistingSocket(session) {
 
 // --- START BOT PER USER (MULTI-USER SAFE FOR QR & PAIRING CODE) ---
 async function startUserBot(userId, options = {}) {
+    if (isShuttingDown) return;
     const session = getUserSessionState(userId);
     if (session.isStarting && !options.forceRestart) {
         return;
@@ -1147,7 +1298,7 @@ async function startUserBot(userId, options = {}) {
     session.isStarting = true;
 
     try {
-        if (options.forceRestart) {
+        if (options.forceRestart || session.sock) {
             closeExistingSocket(session);
             session.latestQR = '';
             session.qrAttempts = 0;
@@ -1163,17 +1314,26 @@ async function startUserBot(userId, options = {}) {
         ]);
         armUpcomingSpecialTimersForUser(userId);
 
-        if (session.bootToken !== myBootToken) return;
+        if (session.bootToken !== myBootToken || isShuttingDown) return;
 
         // For pairing code OR explicit fresh QR login, always start with clean unregistered credentials
-        const { state, saveCreds } = await useMongoAuthState(userId, {
+        const { state, saveCreds, flush, invalidate } = await useMongoAuthState(userId, {
             freshStart: Boolean(options.freshAuth || options.pairingPhoneNumber)
         });
 
-        if (session.bootToken !== myBootToken) return;
+        if (session.bootToken !== myBootToken || isShuttingDown) {
+            invalidate();
+            return;
+        }
+
+        session.invalidateAuth = invalidate;
+        session.flushAuth = flush;
 
         const waVersion = await getCachedBaileysVersion();
-        if (session.bootToken !== myBootToken) return;
+        if (session.bootToken !== myBootToken || isShuttingDown) {
+            invalidate();
+            return;
+        }
 
         const sock = makeWASocket({
             version: waVersion,
@@ -1186,6 +1346,8 @@ async function startUserBot(userId, options = {}) {
             defaultQueryTimeoutMs: 45000,
             keepAliveIntervalMs: 20000,
             syncFullHistory: false,
+            // Skip heavy FULL (2) chat history archives while keeping contact bootstrap sync active
+            shouldSyncHistoryMessage: ({ syncType }) => syncType !== 2,
             markOnlineOnConnect: false,
             generateHighQualityLinkPreview: false,
             retryRequestDelayMs: 500,
@@ -1241,36 +1403,74 @@ async function startUserBot(userId, options = {}) {
             }
 
             if (connection === 'close') {
+                if (isShuttingDown) return;
+
                 const statusCode = lastDisconnect?.error?.output?.statusCode;
                 const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
+                const isReplaced = statusCode === DisconnectReason.connectionReplaced || statusCode === 440;
                 const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
                 const isBadSession = statusCode === DisconnectReason.badSession || statusCode === 500;
                 const isRegistered = Boolean(sock.authState?.creds?.registered);
 
-                // Status 515 is the normal post-QR-scan / post-pair-code restart handshake!
+                // 440 = Another Render container or local server took over this WhatsApp session.
+                // Stand down immediately without overwriting MongoDB or starting a reconnect war!
+                if (isReplaced) {
+                    invalidate();
+                    session.status = 'disconnected';
+                    session.latestQR = '';
+                    console.warn(`⚠️ [User ${userId}] Connection replaced (code: 440). Standing down to prevent key corruption.`);
+                    logUserHistory(userId, 'system', 'WhatsApp Core', 'Connection replaced by another active instance (code: 440). Stopped auto-reconnect to protect session.');
+                    return;
+                }
+
+                // 515 = Normal post-QR-scan / post-pair-code restart handshake
                 if (isRestartRequired) {
                     session.status = 'linking';
                     session.latestQR = '';
-                    await saveCreds();
+                    await flush();
                     console.log(`🔄 [User ${userId}] Handshake 515 restart required — completing WhatsApp link...`);
                     session.reconnectTimer = setTimeout(() => {
                         startUserBot(userId, { forceRestart: true });
-                    }, 800);
+                    }, 1000);
                     return;
                 }
 
                 session.status = 'disconnected';
                 session.latestQR = '';
 
-                if (isLoggedOut || isBadSession) {
+                // 401 = Truly logged out / unlinked from phone
+                if (isLoggedOut) {
+                    invalidate();
                     const { sessionsCollection: col } = await ensureMongo();
                     if (col) await col.deleteOne({ userId });
-                    logUserHistory(userId, 'system', 'WhatsApp Core', `Session logged out or invalid (code: ${statusCode}).`);
+                    session.badSessionCount = 0;
+                    logUserHistory(userId, 'system', 'WhatsApp Core', `Session logged out from phone (code: ${statusCode}).`);
+                    return;
+                }
+
+                // 500 = badSession or transient WA error — retry up to 3 times before wiping MongoDB
+                if (isBadSession) {
+                    session.badSessionCount = (session.badSessionCount || 0) + 1;
+                    if (session.badSessionCount >= 3 || !isRegistered) {
+                        invalidate();
+                        const { sessionsCollection: col } = await ensureMongo();
+                        if (col) await col.deleteOne({ userId });
+                        session.badSessionCount = 0;
+                        logUserHistory(userId, 'system', 'WhatsApp Core', 'Session invalid after 3 attempts (code: 500). Please re-link via QR or Pair Code.');
+                        return;
+                    }
+                    const retryDelay = session.badSessionCount * 6000;
+                    console.warn(`⚠️ [User ${userId}] Transient code 500 (#${session.badSessionCount}/3). Retrying in ${retryDelay / 1000}s...`);
+                    logUserHistory(userId, 'system', 'WhatsApp Core', `Temporary session error (code: 500, retry ${session.badSessionCount}/3). Reconnecting...`);
+                    session.reconnectTimer = setTimeout(() => {
+                        startUserBot(userId, { forceRestart: true });
+                    }, retryDelay);
                     return;
                 }
 
                 // If user never finished linking and timed out (408/428), clear partial creds & stop looping
                 if (!isRegistered) {
+                    invalidate();
                     const { sessionsCollection: col } = await ensureMongo();
                     if (col) await col.deleteOne({ userId });
                     if (typeof options.onPairingCode === 'function' && !pairingTriggered) {
@@ -1280,16 +1480,20 @@ async function startUserBot(userId, options = {}) {
                     return;
                 }
 
-                // Already-registered session dropped due to transient network error -> auto-reconnect
-                logUserHistory(userId, 'system', 'WhatsApp Core', `Connection closed (code: ${statusCode || 'unknown'}). Reconnecting...`);
+                // Already-registered session dropped due to transient network error -> exponential backoff (4s, 8s, 16s, max 30s)
+                session.reconnectAttempts = (session.reconnectAttempts || 0) + 1;
+                const backoffMs = Math.min(4000 * Math.pow(2, session.reconnectAttempts - 1), 30000);
+                logUserHistory(userId, 'system', 'WhatsApp Core', `Connection closed (code: ${statusCode || 'unknown'}). Reconnecting in ${Math.round(backoffMs / 1000)}s...`);
                 session.reconnectTimer = setTimeout(() => {
                     startUserBot(userId, { forceRestart: true });
-                }, 2500);
+                }, backoffMs);
             } else if (connection === 'open') {
                 session.status = 'connected';
                 session.latestQR = '';
                 session.qrAttempts = 0;
-                await saveCreds();
+                session.badSessionCount = 0;
+                session.reconnectAttempts = 0;
+                await flush();
                 logUserHistory(userId, 'system', 'WhatsApp Core', 'Connected successfully.');
                 console.log(`\n[SUCCESS] WhatsApp Bot connected for user: ${userId}\n`);
                 armUpcomingSpecialTimersForUser(userId);
@@ -1298,30 +1502,31 @@ async function startUserBot(userId, options = {}) {
         });
 
         sock.ev.on('creds.update', () => {
+            if (session.sock !== sock || session.bootToken !== myBootToken || isShuttingDown) return;
             saveCreds().catch(() => {});
         });
 
         // --- AUTO-SYNC SAVED PHONEBOOK CONTACTS ONLY (IGNORES CHATS/MESSAGES TO SAVE BANDWIDTH) ---
         sock.ev.on('messaging-history.set', ({ contacts }) => {
-            if (session.sock !== sock) return;
+            if (session.sock !== sock || session.bootToken !== myBootToken) return;
             if (Array.isArray(contacts) && contacts.length > 0) {
                 mergeSyncedWhatsAppContacts(userId, contacts);
             }
         });
 
         sock.ev.on('contacts.upsert', (contacts) => {
-            if (session.sock !== sock) return;
+            if (session.sock !== sock || session.bootToken !== myBootToken) return;
             mergeSyncedWhatsAppContacts(userId, contacts);
         });
 
         sock.ev.on('contacts.update', (updates) => {
-            if (session.sock !== sock) return;
+            if (session.sock !== sock || session.bootToken !== myBootToken) return;
             mergeSyncedWhatsAppContacts(userId, updates);
         });
 
         // Messages Upsert Handler
         sock.ev.on('messages.upsert', async ({ messages }) => {
-            if (session.sock !== sock) return;
+            if (session.sock !== sock || session.bootToken !== myBootToken) return;
 
             await loadUserTelegramConfigFromMongo(userId);
             if (!session.loaded.contacts) {
@@ -1524,6 +1729,11 @@ process.on('uncaughtException', (err) => { console.error('[CRITICAL UNCAUGHT EXC
 process.on('unhandledRejection', (reason) => { console.error('[CRITICAL UNHANDLED REJECTION]:', reason); });
 
 // --- API Endpoints ---
+// Lightweight health-check endpoint for cron-job.org (2 bytes, zero DB calls)
+app.get('/ping', (req, res) => {
+    res.status(200).send('OK');
+});
+
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -1579,6 +1789,8 @@ app.post('/api/reset-session', async (req, res) => {
         session.status = 'disconnected';
         session.latestQR = '';
         session.qrAttempts = 0;
+        session.badSessionCount = 0;
+        session.reconnectAttempts = 0;
 
         res.json({ status: 'Session disconnected and reset successfully! You can now connect via QR or Pair Code.' });
     } catch (err) {
@@ -1605,6 +1817,8 @@ app.post('/api/request-pairing-code', async (req, res) => {
         session.status = 'disconnected';
         session.latestQR = '';
         session.qrAttempts = 0;
+        session.badSessionCount = 0;
+        session.reconnectAttempts = 0;
 
         const code = await new Promise((resolve, reject) => {
             let settled = false;
@@ -1892,11 +2106,11 @@ app.post('/api/contacts/add', async (req, res) => {
         if (!contactObj) {
             throw new Error('Enter a valid phone number with at least 10 digits.');
         }
-        session.contactsMap.set(contactObj.id, { id: contactObj.id, name: cleanName });
+        upsertContactInMap(session, contactObj.id, cleanName, { customName: true });
         await persistContacts(userId);
         res.json({
-            status: `Contact "${cleanName}" (${contactObj.id}) added to database!`,
-            contact: { id: contactObj.id, name: cleanName },
+            status: `Contact "${cleanName}" (${contactObj.id}) added & locked in database!`,
+            contact: { id: contactObj.id, name: cleanName, customName: true },
             totalContacts: session.contactsMap.size
         });
     } catch (err) {
@@ -1910,13 +2124,27 @@ app.post('/api/contacts/update', async (req, res) => {
     const session = getUserSessionState(userId);
     try {
         if (!session.loaded.contacts) await loadUserContactsFromMongo(userId);
-        if (session.contactsMap.has(id)) {
-            const contact = session.contactsMap.get(id);
-            contact.name = name;
-            session.contactsMap.set(id, contact);
+        const cleanName = (name || '').toString().trim();
+        if (!cleanName) throw new Error('Contact name cannot be empty.');
+
+        const targetLast10 = getLast10Digits(id);
+        let matchedKey = session.contactsMap.has(id) ? id : null;
+        if (!matchedKey && targetLast10) {
+            for (const [dbId] of session.contactsMap.entries()) {
+                if (getLast10Digits(dbId) === targetLast10) {
+                    matchedKey = dbId;
+                    break;
+                }
+            }
+        }
+
+        if (matchedKey) {
+            upsertContactInMap(session, matchedKey, cleanName, { customName: true });
             await persistContacts(userId);
-            res.json({ status: 'Contact updated successfully!' });
-        } else { throw new Error('Contact not found.'); }
+            res.json({ status: 'Contact updated and locked successfully!' });
+        } else {
+            throw new Error('Contact not found.');
+        }
     } catch (err) {
         res.status(500).json({ status: 'Failed to update contact: ' + err.message });
     }
@@ -1928,11 +2156,28 @@ app.delete('/api/contacts/:id', async (req, res) => {
     const session = getUserSessionState(userId);
     try {
         if (!session.loaded.contacts) await loadUserContactsFromMongo(userId);
+        const targetLast10 = getLast10Digits(id);
+        let deleted = false;
+
         if (session.contactsMap.has(id)) {
             session.contactsMap.delete(id);
+            deleted = true;
+        }
+        if (targetLast10) {
+            for (const [dbId] of Array.from(session.contactsMap.entries())) {
+                if (getLast10Digits(dbId) === targetLast10) {
+                    session.contactsMap.delete(dbId);
+                    deleted = true;
+                }
+            }
+        }
+
+        if (deleted) {
             await persistContacts(userId);
             res.json({ status: 'Contact deleted successfully!' });
-        } else { throw new Error('Contact not found.'); }
+        } else {
+            throw new Error('Contact not found.');
+        }
     } catch (err) {
         res.status(500).json({ status: 'Failed to delete contact: ' + err.message });
     }
@@ -2104,7 +2349,7 @@ app.post('/api/upload-vcf', async (req, res) => {
             for (let phone of phoneNumbers) {
                 const contactObj = formatJidAndName(phone, currentName);
                 if (contactObj) {
-                    session.contactsMap.set(contactObj.id, { id: contactObj.id, name: currentName });
+                    upsertContactInMap(session, contactObj.id, currentName, { customName: false });
                     parsedCount++;
                 }
             }
@@ -2122,6 +2367,7 @@ app.post('/api/upload-vcf', async (req, res) => {
 
 // --- AUTO-RESTORE REGISTERED SESSIONS & PER-USER DATA FROM MONGODB ---
 async function autoRestoreSessions() {
+    if (isShuttingDown) return;
     try {
         const {
             sessionsCollection: sCol,
@@ -2168,6 +2414,7 @@ async function autoRestoreSessions() {
 
         // Only auto-restore WhatsApp sockets for users whose credentials are already registered
         for (const doc of sDocs) {
+            if (isShuttingDown) break;
             const userId = doc?.userId;
             if (!userId) continue;
 
@@ -2199,3 +2446,24 @@ app.listen(PORT, () => {
     console.log(`🚀 Nexon Multi-User Automation Grid running on port ${PORT}`);
     setTimeout(autoRestoreSessions, 2000);
 });
+
+// Graceful shutdown for Render redeploys/restarts (flushes active auth without overwriting displaced 440 sessions)
+async function gracefulShutdown(signal) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`🛑 Received ${signal}. Flushing auth state and closing sockets cleanly...`);
+    for (const [, session] of activeUserSessions.entries()) {
+        if (session.reconnectTimer) {
+            clearTimeout(session.reconnectTimer);
+            session.reconnectTimer = null;
+        }
+        if (session.status === 'connected' && typeof session.flushAuth === 'function') {
+            await session.flushAuth().catch(() => {});
+        }
+        closeExistingSocket(session);
+    }
+    process.exit(0);
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
