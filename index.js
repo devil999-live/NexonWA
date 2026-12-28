@@ -766,6 +766,7 @@ function getUserSessionState(userId) {
             qrAttempts: 0,
             badSessionCount: 0,
             reconnectAttempts: 0,
+            hasConnectedOnce: false,
             invalidateAuth: null,
             flushAuth: null,
             status: 'disconnected',
@@ -1406,6 +1407,7 @@ async function startUserBot(userId, options = {}) {
                 if (isShuttingDown) return;
 
                 const statusCode = lastDisconnect?.error?.output?.statusCode;
+                const errMsg = lastDisconnect?.error?.message || lastDisconnect?.error?.output?.payload?.message || 'unknown';
                 const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
                 const isReplaced = statusCode === DisconnectReason.connectionReplaced || statusCode === 440;
                 const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
@@ -1444,6 +1446,7 @@ async function startUserBot(userId, options = {}) {
                     const { sessionsCollection: col } = await ensureMongo();
                     if (col) await col.deleteOne({ userId });
                     session.badSessionCount = 0;
+                    session.hasConnectedOnce = false;
                     logUserHistory(userId, 'system', 'WhatsApp Core', `Session logged out from phone (code: ${statusCode}).`);
                     return;
                 }
@@ -1451,17 +1454,20 @@ async function startUserBot(userId, options = {}) {
                 // 500 = badSession or transient WA error — retry up to 3 times before wiping MongoDB
                 if (isBadSession) {
                     session.badSessionCount = (session.badSessionCount || 0) + 1;
+                    console.warn(`⚠️ [User ${userId}] Transient code 500 (#${session.badSessionCount}/3) — ${errMsg}`);
                     if (session.badSessionCount >= 3 || !isRegistered) {
                         invalidate();
                         const { sessionsCollection: col } = await ensureMongo();
                         if (col) await col.deleteOne({ userId });
                         session.badSessionCount = 0;
+                        session.hasConnectedOnce = false;
                         logUserHistory(userId, 'system', 'WhatsApp Core', 'Session invalid after 3 attempts (code: 500). Please re-link via QR or Pair Code.');
                         return;
                     }
+                    if (session.badSessionCount >= 2) {
+                        logUserHistory(userId, 'system', 'WhatsApp Core', `Temporary session error (code: 500, retry ${session.badSessionCount}/3). Reconnecting...`);
+                    }
                     const retryDelay = session.badSessionCount * 6000;
-                    console.warn(`⚠️ [User ${userId}] Transient code 500 (#${session.badSessionCount}/3). Retrying in ${retryDelay / 1000}s...`);
-                    logUserHistory(userId, 'system', 'WhatsApp Core', `Temporary session error (code: 500, retry ${session.badSessionCount}/3). Reconnecting...`);
                     session.reconnectTimer = setTimeout(() => {
                         startUserBot(userId, { forceRestart: true });
                     }, retryDelay);
@@ -1488,14 +1494,20 @@ async function startUserBot(userId, options = {}) {
                     startUserBot(userId, { forceRestart: true });
                 }, backoffMs);
             } else if (connection === 'open') {
+                const recoveredFromMultiRetry = (session.badSessionCount || 0) >= 2;
+                const isFirstConnect = !session.hasConnectedOnce;
+
                 session.status = 'connected';
                 session.latestQR = '';
                 session.qrAttempts = 0;
                 session.badSessionCount = 0;
                 session.reconnectAttempts = 0;
+                session.hasConnectedOnce = true;
                 await flush();
-                logUserHistory(userId, 'system', 'WhatsApp Core', 'Connected successfully.');
                 console.log(`\n[SUCCESS] WhatsApp Bot connected for user: ${userId}\n`);
+                if (isFirstConnect || recoveredFromMultiRetry) {
+                    logUserHistory(userId, 'system', 'WhatsApp Core', 'Connected successfully.');
+                }
                 armUpcomingSpecialTimersForUser(userId);
                 processDueSchedulesForUser(userId).catch(() => {});
             }
