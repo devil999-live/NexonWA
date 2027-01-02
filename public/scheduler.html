@@ -963,6 +963,19 @@
             background: rgba(255, 255, 255, 0.15);
         }
 
+        .btn-edit {
+            width: auto;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.88), rgba(56, 189, 248, 0.72));
+            padding: 7px 12px;
+            font-size: 0.74rem;
+            color: #ffffff;
+            border: 1px solid rgba(147, 197, 253, 0.5);
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 700;
+            box-shadow: 0 6px 16px rgba(99, 102, 241, 0.24);
+        }
+
         .btn-danger {
             width: auto;
             background: linear-gradient(135deg, rgba(239, 68, 68, 0.86), rgba(190, 18, 60, 0.86));
@@ -974,6 +987,12 @@
             cursor: pointer;
             font-weight: 700;
             box-shadow: 0 6px 16px rgba(239, 68, 68, 0.24);
+        }
+
+        .queue-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
         /* Active Scheduled Queue */
@@ -1091,6 +1110,49 @@
         .queue-sub {
             font-size: 0.75rem;
             color: var(--text-muted);
+        }
+
+        /* Edit Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 1200;
+            background: rgba(2, 5, 12, 0.78);
+            backdrop-filter: blur(10px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .edit-modal-card {
+            width: min(700px, 100%);
+            max-height: 90vh;
+            overflow-y: auto;
+            border-radius: 24px;
+            padding: 24px;
+            background: linear-gradient(155deg, rgba(22, 32, 60, 0.94), rgba(6, 11, 24, 0.96));
+            border: 1px solid rgba(147, 197, 253, 0.36);
+            box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85);
+            animation: panelReveal 0.25s var(--ease-smooth) both;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 18px;
         }
 
         /* Floating 7-Item Notch Dock */
@@ -1431,6 +1493,54 @@
         </section>
     </div>
 
+    <!-- Edit Pending Schedule Modal -->
+    <div class="modal-backdrop" id="edit-schedule-modal" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+        <div class="edit-modal-card">
+            <div class="modal-header">
+                <div class="card-title" id="edit-modal-title">✏️ Edit Scheduled Message</div>
+                <button type="button" class="btn-ghost" onclick="closeEditScheduleModal()">✕ Close</button>
+            </div>
+
+            <div class="form-group">
+                <label class="field-label">Recipients (<span id="edit-selected-count">0</span> chosen):</label>
+                <div class="selected-pills-bar" id="edit-selected-pills"></div>
+                <input type="text" id="edit-contact-search" placeholder="Search contact by name or phone..." oninput="filterEditContacts()" style="margin-bottom: 8px;">
+                <div class="contact-list-box" id="edit-contacts-box"></div>
+                <label class="field-label" style="margin-top: 10px;">Add Direct Number (Optional):</label>
+                <input type="tel" id="edit-direct-number" placeholder="e.g. +919876543210 or 9876543210">
+            </div>
+
+            <div class="form-group">
+                <label class="field-label" for="edit-datetime">Date &amp; Time — IST:</label>
+                <div class="datetime-box">
+                    <input type="datetime-local" id="edit-datetime">
+                </div>
+            </div>
+
+            <div class="form-group" id="edit-media-section">
+                <label class="field-label">Existing Attachments (Click ✕ to remove):</label>
+                <div class="file-chips-list" id="edit-existing-media-chips" style="margin-top: 0; margin-bottom: 10px;"></div>
+
+                <label class="field-label">Add New Attachments (Up to 10 total):</label>
+                <div class="file-upload-box" onclick="document.getElementById('edit-media-file').click()">
+                    <p style="font-size: 0.84rem; color: #bae6fd; font-weight: 700;" id="edit-file-chosen-label">📂 Click to attach new files</p>
+                    <input type="file" id="edit-media-file" multiple style="display: none;">
+                </div>
+                <div class="file-chips-list" id="edit-new-media-chips"></div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+                <label class="field-label" for="edit-message-text">Message Content / Caption:</label>
+                <textarea id="edit-message-text" rows="3"></textarea>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-ghost" onclick="closeEditScheduleModal()">Cancel</button>
+                <button type="button" class="btn" id="save-edit-schedule-btn" style="width: auto;" onclick="submitEditSchedule()">💾 Save Changes</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Floating 7-Item Notch Dock -->
     <nav class="notch-dock-wrapper" aria-label="Module Notch Dock">
         <div class="notch-dock" id="module-notch-dock">
@@ -1472,6 +1582,13 @@
         let selectedSpecialContactId = '';
         let queuedMediaFiles = [];
         let activeQueueFilter = 'all';
+
+        // Edit Modal State
+        let editingScheduleId = null;
+        let editingIsSpecial = false;
+        let editSelectedContactIds = new Set();
+        let editKeptMediaPaths = [];
+        let editNewMediaFiles = [];
 
         function escapeHtml(str) {
             return String(str ?? '')
@@ -2007,6 +2124,201 @@
             showToast('🎂 Loaded 3-slot countdown sequence (11:57 PM – 11:59 PM).');
         }
 
+        /* Edit Pending Schedule Modal */
+        function openEditScheduleModal(scheduleId) {
+            const sched = cachedSchedules.find(s => s.id === scheduleId);
+            if (!sched) return showToast('⚠️ Schedule item not found.', true);
+
+            editingScheduleId = sched.id;
+            editingIsSpecial = sched.scheduleType === 'special_text';
+            editSelectedContactIds = new Set(Array.isArray(sched.contactIds) ? sched.contactIds : []);
+            editKeptMediaPaths = Array.isArray(sched.mediaPaths) ? [...sched.mediaPaths] : [];
+            editNewMediaFiles = [];
+
+            const targetMs = Number(sched.targetMs) || new Date(sched.datetime).getTime();
+            const p = getIstDateParts(targetMs);
+            document.getElementById('edit-datetime').value = `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+            document.getElementById('edit-direct-number').value = '';
+            document.getElementById('edit-contact-search').value = '';
+            document.getElementById('edit-message-text').value = sched.message || '';
+
+            document.getElementById('edit-media-section').style.display = editingIsSpecial ? 'none' : 'block';
+            renderEditSelectedPills();
+            renderEditContactsList(cachedContacts, '');
+            renderEditMediaChips();
+
+            document.getElementById('edit-schedule-modal').classList.add('open');
+        }
+
+        function closeEditScheduleModal() {
+            editingScheduleId = null;
+            editingIsSpecial = false;
+            editSelectedContactIds.clear();
+            editKeptMediaPaths = [];
+            editNewMediaFiles = [];
+            document.getElementById('edit-schedule-modal').classList.remove('open');
+        }
+
+        function renderEditSelectedPills() {
+            const pillsEl = document.getElementById('edit-selected-pills');
+            const countEl = document.getElementById('edit-selected-count');
+            if (countEl) countEl.textContent = editSelectedContactIds.size;
+            if (!pillsEl) return;
+
+            pillsEl.innerHTML = Array.from(editSelectedContactIds).map(id => `
+                <span class="recipient-pill">
+                    <span>${escapeHtml(getContactNameById(id))}</span>
+                    <button type="button" data-unselect-edit="${escapeHtml(id)}">✕</button>
+                </span>
+            `).join('');
+        }
+
+        document.getElementById('edit-selected-pills').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-unselect-edit]');
+            if (!btn) return;
+            editSelectedContactIds.delete(btn.getAttribute('data-unselect-edit'));
+            renderEditSelectedPills();
+            filterEditContacts();
+        });
+
+        function renderEditContactsList(contacts, query = '') {
+            const box = document.getElementById('edit-contacts-box');
+            const q = query.trim().toLowerCase();
+            const filtered = contacts.filter(c =>
+                String(c.name || '').toLowerCase().includes(q) || String(c.id || '').toLowerCase().includes(q)
+            );
+            if (!filtered.length) {
+                box.innerHTML = `<div class="contact-item" style="color: var(--text-muted);">No matching contacts.</div>`;
+                return;
+            }
+            box.innerHTML = filtered.slice(0, 120).map(c => {
+                const safeId = escapeHtml(c.id);
+                const checked = editSelectedContactIds.has(c.id) ? 'checked' : '';
+                return `
+                    <label class="contact-item" style="cursor:pointer;">
+                        <input type="checkbox" class="edit-contact-cb" data-edit-jid="${safeId}" ${checked}>
+                        <span style="flex-grow: 1;">${escapeHtml(c.name)}</span>
+                        <span style="color: var(--accent-indigo-bright); font-size: 0.74rem; font-family: monospace;">${safeId.split('@')[0]}</span>
+                    </label>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('edit-contacts-box').addEventListener('change', (e) => {
+            const cb = e.target.closest('.edit-contact-cb');
+            if (!cb) return;
+            const jid = cb.getAttribute('data-edit-jid');
+            if (editingIsSpecial) {
+                editSelectedContactIds = cb.checked ? new Set([jid]) : new Set();
+                renderEditContactsList(cachedContacts, document.getElementById('edit-contact-search').value);
+            } else {
+                if (cb.checked) editSelectedContactIds.add(jid);
+                else editSelectedContactIds.delete(jid);
+            }
+            renderEditSelectedPills();
+        });
+
+        function filterEditContacts() {
+            renderEditContactsList(cachedContacts, document.getElementById('edit-contact-search').value);
+        }
+
+        function removeEditExistingMedia(idx) {
+            editKeptMediaPaths.splice(idx, 1);
+            renderEditMediaChips();
+        }
+
+        function removeEditNewMedia(idx) {
+            editNewMediaFiles.splice(idx, 1);
+            renderEditMediaChips();
+        }
+
+        function renderEditMediaChips() {
+            const existingEl = document.getElementById('edit-existing-media-chips');
+            const newEl = document.getElementById('edit-new-media-chips');
+            const labelEl = document.getElementById('edit-file-chosen-label');
+
+            existingEl.innerHTML = editKeptMediaPaths.length
+                ? editKeptMediaPaths.map((p, idx) => `
+                    <span class="file-chip">
+                        <span>📎 ${escapeHtml(String(p).split(/[/\\]/).pop())}</span>
+                        <button type="button" onclick="removeEditExistingMedia(${idx})" title="Remove">✕</button>
+                    </span>
+                `).join('')
+                : `<span style="font-size: 0.74rem; color: var(--text-dim);">No existing files kept.</span>`;
+
+            newEl.innerHTML = editNewMediaFiles.map((f, idx) => `
+                <span class="file-chip">
+                    <span>➕ ${escapeHtml(f.name)}</span>
+                    <button type="button" onclick="removeEditNewMedia(${idx})" title="Remove">✕</button>
+                </span>
+            `).join('');
+
+            labelEl.textContent = editNewMediaFiles.length
+                ? `✨ ${editNewMediaFiles.length} new file(s) staged (click to add more)`
+                : '📂 Click to attach new files';
+        }
+
+        document.getElementById('edit-media-file').addEventListener('change', function() {
+            for (const f of Array.from(this.files || [])) {
+                if (editKeptMediaPaths.length + editNewMediaFiles.length >= 10) {
+                    showToast('⚠️ Maximum 10 total files allowed.', true);
+                    break;
+                }
+                editNewMediaFiles.push(f);
+            }
+            this.value = '';
+            renderEditMediaChips();
+        });
+
+        async function submitEditSchedule() {
+            if (!editingScheduleId) return;
+
+            const directNumber = document.getElementById('edit-direct-number').value.trim();
+            const datetime = document.getElementById('edit-datetime').value;
+            const message = document.getElementById('edit-message-text').value;
+            const contactIds = Array.from(editSelectedContactIds);
+
+            if ((!contactIds.length && !directNumber) || !datetime || !message.trim()) {
+                return showToast('⚠️ Select recipients (or direct number), IST date/time, and message.', true);
+            }
+
+            const formData = new FormData();
+            formData.append('userId', currentUserId);
+            formData.append('contactIds', JSON.stringify(contactIds));
+            formData.append('directNumber', directNumber);
+            formData.append('datetime', datetime);
+            formData.append('message', message);
+            if (!editingIsSpecial) {
+                formData.append('existingMediaPaths', JSON.stringify(editKeptMediaPaths));
+                for (const f of editNewMediaFiles) {
+                    formData.append('mediaFiles', f);
+                }
+            }
+
+            const btn = document.getElementById('save-edit-schedule-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Saving...';
+
+            try {
+                const res = await fetch(`/api/schedule/${encodeURIComponent(editingScheduleId)}?userId=${encodeURIComponent(currentUserId)}`, {
+                    method: 'PUT',
+                    headers: apiHeaders(),
+                    body: formData
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.status || 'Failed to update schedule.');
+
+                showToast('✅ ' + (data.status || 'Schedule updated!'));
+                closeEditScheduleModal();
+                await fetchScheduledMessages();
+            } catch (err) {
+                showToast('❌ ' + err.message, true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '💾 Save Changes';
+            }
+        }
+
         /* API Actions */
         async function saveScheduledMessage() {
             const contactIds = Array.from(selectedScheduleContactIds);
@@ -2187,7 +2499,10 @@
                                 <strong>To:</strong> ${escapeHtml(recipientPreview || 'Recipient')} &bull; <strong>IST:</strong> ${escapeHtml(formattedIst)}
                             </div>
                         </div>
-                        <button type="button" class="btn-danger" data-cancel-id="${escapeHtml(s.id)}">Cancel</button>
+                        <div class="queue-actions">
+                            <button type="button" class="btn-edit" data-edit-id="${escapeHtml(s.id)}">Edit</button>
+                            <button type="button" class="btn-danger" data-cancel-id="${escapeHtml(s.id)}">Cancel</button>
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -2196,9 +2511,15 @@
         }
 
         document.getElementById('scheduled-list-box').addEventListener('click', async (e) => {
-            const btn = e.target.closest('[data-cancel-id]');
-            if (!btn) return;
-            await cancelSchedule(btn.getAttribute('data-cancel-id'));
+            const editBtn = e.target.closest('[data-edit-id]');
+            if (editBtn) {
+                openEditScheduleModal(editBtn.getAttribute('data-edit-id'));
+                return;
+            }
+            const cancelBtn = e.target.closest('[data-cancel-id]');
+            if (cancelBtn) {
+                await cancelSchedule(cancelBtn.getAttribute('data-cancel-id'));
+            }
         });
 
         async function fetchScheduledMessages(showFeedback = false) {

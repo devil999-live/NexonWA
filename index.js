@@ -901,8 +901,8 @@ async function logUserHistory(userId, type, recipient, message, extraDetails = {
         timestamp: new Date().toISOString()
     });
 
-    if (session.messageHistory.length > 200) {
-        session.messageHistory = session.messageHistory.slice(0, 200);
+    if (session.messageHistory.length > 2007) {
+        session.messageHistory = session.messageHistory.slice(0, 2007);
     }
 
     await persistHistory(userId);
@@ -2312,6 +2312,98 @@ app.post('/api/schedule', upload.array('mediaFiles', 10), async (req, res) => {
         res.json({ status: isSpecialText ? 'Special message scheduled in IST successfully!' : 'Message and multiple files scheduled successfully!' });
     } catch (err) {
         res.status(500).json({ status: 'Failed to schedule message: ' + err.message });
+    }
+});
+
+// Edit an existing pending scheduled message (message, recipients, date/time, and media files)
+app.put('/api/schedule/:id', upload.array('mediaFiles', 10), async (req, res) => {
+    try {
+        const userId = getCleanUserId(req);
+        const session = getUserSessionState(userId);
+        if (!session.loaded.schedules) await loadUserSchedulesFromMongo(userId);
+
+        const id = req.params.id;
+        const schedIndex = (session.scheduledMessages || []).findIndex(s => s.id === id);
+        if (schedIndex === -1) {
+            if (req.files && req.files.length) {
+                cleanupScheduledMediaFiles(req.files.map(f => f.path));
+            }
+            return res.status(404).json({ status: 'Scheduled message not found or already sent.' });
+        }
+
+        const existing = session.scheduledMessages[schedIndex];
+        const { contactIds, directNumber, datetime, dateStr, timeStr, period, message, existingMediaPaths } = req.body;
+
+        let parsedContactIds = existing.contactIds || [];
+        if (contactIds !== undefined) {
+            parsedContactIds = typeof contactIds === 'string' ? JSON.parse(contactIds) : contactIds;
+            if (!Array.isArray(parsedContactIds)) parsedContactIds = [];
+        }
+
+        if (directNumber && directNumber.toString().trim()) {
+            const directFormatted = formatJidAndName(directNumber.toString().trim(), 'Direct Recipient');
+            if (!directFormatted) {
+                if (req.files && req.files.length) cleanupScheduledMediaFiles(req.files.map(f => f.path));
+                throw new Error('Invalid direct phone number (enter at least 10 digits).');
+            }
+            if (!parsedContactIds.includes(directFormatted.id)) {
+                parsedContactIds.push(directFormatted.id);
+            }
+        }
+
+        const isSpecialText = existing.scheduleType === 'special_text';
+        if (isSpecialText && parsedContactIds.length > 1) {
+            parsedContactIds = [parsedContactIds[0]];
+        }
+
+        if (!parsedContactIds.length) {
+            if (req.files && req.files.length) cleanupScheduledMediaFiles(req.files.map(f => f.path));
+            throw new Error('At least one recipient is required.');
+        }
+
+        let targetMs = Number(existing.targetMs) || new Date(existing.datetime).getTime();
+        if (datetime || dateStr) {
+            const parsedMs = parseIstDateTimeToMs(datetime || dateStr, timeStr, period);
+            if (isNaN(parsedMs)) {
+                if (req.files && req.files.length) cleanupScheduledMediaFiles(req.files.map(f => f.path));
+                throw new Error('Invalid IST date or time.');
+            }
+            targetMs = parsedMs;
+        }
+
+        const updatedMessage = (message !== undefined) ? message.toString() : existing.message;
+        if (!updatedMessage || !updatedMessage.trim()) {
+            if (req.files && req.files.length) cleanupScheduledMediaFiles(req.files.map(f => f.path));
+            throw new Error('Message text cannot be empty.');
+        }
+
+        // Media management: keep specified existing files, clean up removed ones, append newly uploaded files
+        const oldMediaPaths = Array.isArray(existing.mediaPaths) ? existing.mediaPaths : [];
+        let keptMediaPaths = oldMediaPaths;
+        if (!isSpecialText && existingMediaPaths !== undefined) {
+            const parsedKeep = typeof existingMediaPaths === 'string' ? JSON.parse(existingMediaPaths) : existingMediaPaths;
+            keptMediaPaths = Array.isArray(parsedKeep) ? parsedKeep.filter(p => oldMediaPaths.includes(p)) : [];
+            const removedPaths = oldMediaPaths.filter(p => !keptMediaPaths.includes(p));
+            if (removedPaths.length > 0) cleanupScheduledMediaFiles(removedPaths);
+        }
+
+        const newlyUploadedPaths = (!isSpecialText && req.files) ? req.files.map(file => file.path) : [];
+        const finalMediaPaths = isSpecialText ? [] : [...keptMediaPaths, ...newlyUploadedPaths];
+
+        session.scheduledMessages[schedIndex] = {
+            ...existing,
+            contactIds: parsedContactIds,
+            datetime: new Date(targetMs).toISOString(),
+            targetMs,
+            message: updatedMessage,
+            mediaPaths: finalMediaPaths
+        };
+
+        if (session.armedScheduleIds) session.armedScheduleIds.delete(id);
+        await persistSchedules(userId);
+        res.json({ status: 'Scheduled message updated successfully!', schedule: session.scheduledMessages[schedIndex] });
+    } catch (err) {
+        res.status(500).json({ status: 'Failed to update scheduled message: ' + err.message });
     }
 });
 
